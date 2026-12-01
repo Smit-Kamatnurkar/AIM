@@ -1,0 +1,4 @@
+[console_scripts]
+aim = apps.cli.main:app
+aim-api = apps.api.main:run
+aim-mcp = apps.mcp.server:main

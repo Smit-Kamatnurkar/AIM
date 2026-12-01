@@ -1,0 +1,130 @@
+# AIM Configuration
+# Copy to ~/.aim/config/settings.toml and customize
+
+[app]
+name = "aim"
+version = "0.1.0-dev"
+environment = "development"  # development, staging, production
+data_dir = "~/.aim"
+log_level = "INFO"
+log_format = "json"  # json, console
+
+[server]
+host = "127.0.0.1"
+port = 8000
+workers = 1
+reload = true
+timeout_keep_alive = 30
+
+[database]
+# Registry database (shared)
+registry_path = "~/.aim/registry/registry.db"
+
+# Project databases location
+projects_dir = "~/.aim/projects"
+
+# SQLite settings
+wal_mode = true
+foreign_keys = true
+busy_timeout_ms = 5000
+synchronous = "NORMAL"  # OFF, NORMAL, FULL
+wal_autocheckpoint = 1000
+
+# Connection pooling
+registry_pool_size = 2
+project_pool_size = 5
+project_pool_max = 10
+pool_recycle_seconds = 3600
+
+[security]
+# Authentication
+credential_type = "api_key"  # api_key, jwt, mtls
+api_key_prefix = "aim_"
+api_key_entropy_bits = 256
+
+# JWT settings (when credential_type = jwt)
+jwt_algorithm = "RS256"
+jwt_issuer = "aim"
+jwt_audience = "aim-api"
+jwt_private_key_path = "~/.aim/keys/jwt_private.pem"
+jwt_public_key_path = "~/.aim/keys/jwt_public.pem"
+
+# Token lifetimes
+api_key_rotation_days = 90
+jwt_access_token_ttl_minutes = 15
+jwt_refresh_token_ttl_days = 30
+
+# Password hashing (for any user passwords)
+argon2_memory_cost_kib = 65536
+argon2_time_cost = 3
+argon2_parallelism = 4
+
+# Authorization
+default_agent_capabilities = ["READ", "WRITE", "ARCHIVE", "PUBLISH"]
+require_explicit_shared_write = true
+
+# Audit
+audit_retention_days = 2555  # 7 years
+hash_chain_audit_log = false
+
+# Network
+require_tls = false  # Set true in production with valid certs
+tls_min_version = "1.3"
+tls_cert_path = "~/.aim/keys/tls_cert.pem"
+tls_key_path = "~/.aim/keys/tls_key.pem"
+cors_allowed_origins = ["http://localhost:3000", "http://localhost:5173"]
+
+# Rate limiting
+max_requests_per_minute = 1000
+max_request_size_mb = 10
+
+# Session
+max_concurrent_sessions_per_agent = 10
+
+[embeddings]
+provider = "null"  # null, sentence_transformers, openai, ollama
+model = "all-MiniLM-L6-v2"
+batch_size = 32
+cache_embeddings = true
+cache_ttl_hours = 168
+dimensions = 384
+
+[embeddings.openai]
+api_key_env = "OPENAI_API_KEY"
+model = "text-embedding-3-small"
+base_url = "https://api.openai.com/v1"
+
+[embeddings.ollama]
+base_url = "http://localhost:11434"
+model = "nomic-embed-text"
+
+[context]
+max_tokens = 8000
+max_memories = 50
+recency_half_life_days = 30
+staleness_threshold_days = 90
+type_weights = { procedural = 1.5, semantic = 1.2, episodic = 1.0, working = 0.8 }
+enable_conflict_detection = true
+enable_staleness_detection = true
+
+[backup]
+enabled = true
+snapshot_interval_hours = 24
+wal_archive_interval_minutes = 5
+retention_days = 30
+compression = "gzip"
+encryption = "age"
+age_public_key_path = "~/.aim/keys/backup.pub"
+age_private_key_path = "~/.aim/keys/backup.key"
+max_parallel_backups = 2
+
+[mcp]
+transport = "stdio"  # stdio, sse
+host = "127.0.0.1"
+port = 8001
+sse_path = "/mcp"
+
+[dashboard]
+enabled = false
+host = "127.0.0.1"
+port = 3000
