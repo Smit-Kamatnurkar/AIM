@@ -186,3 +186,24 @@ def reload_settings() -> Settings:
     _settings = Settings.from_toml(config_path).expand_paths()
     return _settings
 
+
+def get_registry_db_path() -> Path:
+    """Get the registry database path."""
+    settings = get_settings()
+    return Path(settings.database.registry_path).expanduser()
+
+
+def get_project_db_path(project_id: str) -> Path:
+    """Get the project database path."""
+    settings = get_settings()
+    return Path(settings.database.projects_dir).expanduser() / project_id / "memory.db"
+
+
+def ensure_directories() -> None:
+    """Ensure all required directories exist."""
+    settings = get_settings()
+    Path(settings.database.registry_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    Path(settings.database.projects_dir).expanduser().mkdir(parents=True, exist_ok=True)
+    Path(settings.app.data_dir).expanduser().mkdir(parents=True, exist_ok=True)
+    Path(settings.security.jwt_private_key_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    Path(settings.backup.age_public_key_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
