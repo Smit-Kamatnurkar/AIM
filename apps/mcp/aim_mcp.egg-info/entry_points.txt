@@ -1,0 +1,2 @@
+[console_scripts]
+aim-mcp = aim_mcp.server:main
