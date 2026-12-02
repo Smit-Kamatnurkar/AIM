@@ -8,8 +8,8 @@ from uuid import UUID
 from argon2 import PasswordHasher
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.aim.storage.config import get_settings
 from core.aim.partitions.models import PartitionService
+from core.aim.storage.config import get_settings
 
 
 class AgentBase(BaseModel):
@@ -351,12 +351,12 @@ class AgentService:
         repo = AgentRepository(self.repo.db)
         # Get all agents in the project and check which one matches
         agents = await repo.list(project_id, status="active", limit=100, offset=0)
-        
+
         for agent in agents:
             if agent["name"][:8] == agent_name_prefix:
                 if self.credential_manager.verify_credential(credential, agent["credential_hash"]):
                     if agent["status"] == "active":
                         await repo.update_last_active(agent["agent_id"])
                         return agent
-        
+
         return None
