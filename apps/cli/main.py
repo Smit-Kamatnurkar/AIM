@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
-import sys
 from pathlib import Path
-from typing import Annotated, Optional
+from typing import Annotated
 
 import httpx
 import typer
@@ -43,9 +41,9 @@ class CLIState:
     def __init__(self):
         config = load_config()
         self.base_url: str = config.get("base_url", "http://localhost:8000")
-        self.project_id: Optional[str] = config.get("project_id")
-        self.credential: Optional[str] = config.get("credential")
-        self.agent_id: Optional[str] = config.get("agent_id")
+        self.project_id: str | None = config.get("project_id")
+        self.credential: str | None = config.get("credential")
+        self.agent_id: str | None = config.get("agent_id")
 
     def save(self) -> None:
         save_config({
@@ -93,7 +91,7 @@ app.add_typer(project_app)
 @project_app.command("create")
 def project_create(
     name: Annotated[str, typer.Argument(help="Project name")],
-    description: Annotated[Optional[str], typer.Option(help="Project description")] = None,
+    description: Annotated[str | None, typer.Option(help="Project description")] = None,
 ):
     """Create a new project."""
     with get_client() as client:
@@ -110,7 +108,7 @@ def project_create(
 
 @project_app.command("list")
 def project_list(
-    status: Annotated[Optional[str], typer.Option(help="Filter by status")] = None,
+    status: Annotated[str | None, typer.Option(help="Filter by status")] = None,
     limit: Annotated[int, typer.Option(help="Max results")] = 50,
 ):
     """List projects."""
@@ -139,7 +137,7 @@ def project_list(
 
 @project_app.command("show")
 def project_show(
-    project_id: Annotated[Optional[str], typer.Argument(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Argument(help="Project ID")] = None,
 ):
     """Show project details."""
     pid = project_id or require_project()
@@ -171,7 +169,7 @@ def project_select(
 
 @project_app.command("archive")
 def project_archive(
-    project_id: Annotated[Optional[str], typer.Argument(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Argument(help="Project ID")] = None,
 ):
     """Archive a project."""
     pid = project_id or require_project()
@@ -192,9 +190,9 @@ app.add_typer(agent_app)
 @agent_app.command("register")
 def agent_register(
     name: Annotated[str, typer.Argument(help="Agent name")],
-    description: Annotated[Optional[str], typer.Option(help="Agent description")] = None,
-    role: Annotated[Optional[str], typer.Option(help="Agent role")] = None,
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    description: Annotated[str | None, typer.Option(help="Agent description")] = None,
+    role: Annotated[str | None, typer.Option(help="Agent role")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Register a new agent."""
     pid = project_id or require_project()
@@ -217,8 +215,8 @@ def agent_register(
 
 @agent_app.command("list")
 def agent_list(
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
-    status: Annotated[Optional[str], typer.Option(help="Filter by status")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
+    status: Annotated[str | None, typer.Option(help="Filter by status")] = None,
     limit: Annotated[int, typer.Option(help="Max results")] = 50,
 ):
     """List agents."""
@@ -250,7 +248,7 @@ def agent_list(
 @agent_app.command("show")
 def agent_show(
     agent_id: Annotated[str, typer.Argument(help="Agent ID")],
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Show agent details."""
     pid = project_id or require_project()
@@ -275,7 +273,7 @@ def agent_show(
 @agent_app.command("rotate-credential")
 def agent_rotate_credential(
     agent_id: Annotated[str, typer.Argument(help="Agent ID")],
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Rotate agent credential."""
     pid = project_id or require_project()
@@ -317,7 +315,7 @@ def agent_login(
             console.print("[red]Error: Could not determine agent[/red]")
             raise typer.Exit(1)
         else:
-            console.print(f"[red]Error: Invalid credential[/red]")
+            console.print("[red]Error: Invalid credential[/red]")
             raise typer.Exit(1)
 
 
@@ -332,20 +330,20 @@ def memory_add(
     content: Annotated[str, typer.Argument(help="Memory content")],
     memory_type: Annotated[str, typer.Option(help="Memory type")] = "semantic",
     visibility: Annotated[str, typer.Option(help="Visibility")] = "agent_private",
-    tags: Annotated[Optional[str], typer.Option(help="Comma-separated tags")] = None,
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    tags: Annotated[str | None, typer.Option(help="Comma-separated tags")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Add a new memory."""
     pid = project_id or require_project()
     headers = auth_headers()
-    
+
     # Get private partition
     with get_client() as client:
         resp = client.get(f"/api/v1/projects/{pid}/partitions", headers=headers)
         if resp.status_code != 200:
             console.print(f"[red]Error getting partitions:[/red] {resp.json()}")
             raise typer.Exit(1)
-        
+
         partitions = resp.json()["data"]
         agent_id = headers["X-AIM-Agent"]
         private_partition = next(
@@ -355,9 +353,9 @@ def memory_add(
         if not private_partition:
             console.print("[red]Error: No private partition found[/red]")
             raise typer.Exit(1)
-        
+
         tag_list = [t.strip() for t in tags.split(",")] if tags else []
-        
+
         resp = client.post(
             f"/api/v1/projects/{pid}/memories",
             headers=headers,
@@ -385,8 +383,8 @@ def memory_add(
 @memory_app.command("get")
 def memory_get(
     memory_id: Annotated[str, typer.Argument(help="Memory ID")],
-    version: Annotated[Optional[str], typer.Option(help="Version (default: latest)")] = None,
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    version: Annotated[str | None, typer.Option(help="Version (default: latest)")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Get a memory."""
     pid = project_id or require_project()
@@ -414,9 +412,9 @@ def memory_get(
 @memory_app.command("search")
 def memory_search(
     query: Annotated[str, typer.Argument(help="Search query")],
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
     limit: Annotated[int, typer.Option(help="Max results")] = 10,
-    memory_type: Annotated[Optional[str], typer.Option(help="Filter by type")] = None,
+    memory_type: Annotated[str | None, typer.Option(help="Filter by type")] = None,
 ):
     """Search memories."""
     pid = project_id or require_project()
@@ -448,7 +446,7 @@ def memory_search(
 @memory_app.command("publish")
 def memory_publish(
     memory_id: Annotated[str, typer.Argument(help="Memory ID")],
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
 ):
     """Publish a private memory to shared partition."""
     pid = project_id or require_project()
@@ -461,7 +459,7 @@ def memory_publish(
         if not shared_partition:
             console.print("[red]Error: No shared partition found[/red]")
             raise typer.Exit(1)
-        
+
         resp = client.post(
             f"/api/v1/projects/{pid}/memories/{memory_id}/publish",
             headers=headers,
@@ -480,7 +478,7 @@ def memory_publish(
 @memory_app.command("history")
 def memory_history(
     memory_id: Annotated[str, typer.Argument(help="Memory ID")],
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
     limit: Annotated[int, typer.Option(help="Max results")] = 20,
 ):
     """Show memory version history."""
@@ -511,8 +509,8 @@ app.add_typer(partition_app)
 
 @partition_app.command("list")
 def partition_list(
-    project_id: Annotated[Optional[str], typer.Option(help="Project ID")] = None,
-    type: Annotated[Optional[str], typer.Option(help="Filter by type")] = None,
+    project_id: Annotated[str | None, typer.Option(help="Project ID")] = None,
+    type: Annotated[str | None, typer.Option(help="Filter by type")] = None,
 ):
     """List partitions."""
     pid = project_id or require_project()
@@ -570,8 +568,8 @@ def config_set_project(project_id: Annotated[str, typer.Argument(help="Project I
 # Main entry point
 @app.callback()
 def main(
-    url: Annotated[Optional[str], typer.Option("--url", "-u", help="Base URL")] = None,
-    project: Annotated[Optional[str], typer.Option("--project", "-p", help="Project ID")] = None,
+    url: Annotated[str | None, typer.Option("--url", "-u", help="Base URL")] = None,
+    project: Annotated[str | None, typer.Option("--project", "-p", help="Project ID")] = None,
 ):
     """AIM - AI Intelligent Memory CLI"""
     if url:

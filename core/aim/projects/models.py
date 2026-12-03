@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from core.aim.exceptions import ConflictError
+
+if TYPE_CHECKING:
+    from core.aim.storage.registry import RegistryDatabase
 
 
 class ProjectBase(BaseModel):
@@ -41,14 +46,12 @@ class ProjectListResponse(BaseModel):
 class ProjectService:
     """Project service using registry database directly."""
 
-    def __init__(self, registry_db) -> None:
+    def __init__(self, registry_db: RegistryDatabase) -> None:
         self.registry_db = registry_db
 
     async def create(self, project: ProjectCreate) -> ProjectResponse:
         existing = await self.registry_db.get_project_by_name(project.name)
         if existing:
-            from core.aim.exceptions import ConflictError
-
             raise ConflictError(f"Project with name '{project.name}' already exists")
 
         data = await self.registry_db.create_project(project)

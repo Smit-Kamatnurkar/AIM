@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Depends, Header, Query
 from pydantic import BaseModel
 
-from core.aim.exceptions import AuthorizationError, NotFoundError, VersionConflictError
+from core.aim.exceptions import AuthorizationError, NotFoundError
 from core.aim.memories.models import (
     MemoryCreate,
     MemoryHistoryResponse,
@@ -81,19 +81,19 @@ async def get_memory(
     memory = await memory_service.get(memory_id, version)
     if not memory or str(memory.project_id) != project_id:
         raise NotFoundError("Memory", memory_id)
-    
+
     # Authorization: check if agent can read this memory's partition
     partition = await partition_service.get(str(memory.partition_id))
     if not partition:
         raise NotFoundError("Partition", str(memory.partition_id))
-    
+
     if partition.partition_type == "agent_private":
         if str(partition.owner_agent_id) != x_aim_agent:
             raise AuthorizationError("Cannot read another agent's private memory")
     elif partition.partition_type == "project_shared":
         # Any authenticated agent in the project can read shared memories
         pass
-    
+
     return memory
 
 
@@ -105,19 +105,16 @@ async def update_memory(
     memory_service: MemoryService = Depends(get_memory_service),
     x_aim_agent: str = Header(..., alias="X-AIM-Agent"),
 ):
-    try:
-        memory = await memory_service.update(
-            memory_id=memory_id,
-            owner_agent_id=x_aim_agent,
-            content=update.content,
-            title=update.title,
-            tags=update.tags,
-            metadata=update.metadata,
-            change_reason=update.change_reason,
-            expected_version=update.expected_version,
-        )
-    except VersionConflictError:
-        raise
+    memory = await memory_service.update(
+        memory_id=memory_id,
+        owner_agent_id=x_aim_agent,
+        content=update.content,
+        title=update.title,
+        tags=update.tags,
+        metadata=update.metadata,
+        change_reason=update.change_reason,
+        expected_version=update.expected_version,
+    )
 
     if not memory or str(memory.project_id) != project_id:
         raise NotFoundError("Memory", memory_id)
@@ -234,18 +231,18 @@ async def search_memories(
     # Get agent's accessible partitions: their private partition + shared partition
     private_partition = await partition_service.get_private(project_id, x_aim_agent)
     shared_partition = await partition_service.get_shared(project_id)
-    
+
     accessible_partitions = []
     if private_partition:
         accessible_partitions.append(str(private_partition.partition_id))
     if shared_partition:
         accessible_partitions.append(str(shared_partition.partition_id))
-    
+
     # Merge with any explicitly requested partitions (intersection for security)
     if request.partitions:
         # Only allow partitions that are in both lists
         request.partitions = [p for p in request.partitions if p in accessible_partitions]
     else:
         request.partitions = accessible_partitions
-    
+
     return await memory_service.search(request)

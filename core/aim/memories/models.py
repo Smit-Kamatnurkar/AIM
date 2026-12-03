@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from core.aim.exceptions import AuthorizationError, VersionConflictError
+from core.aim.utils import SNIPPET_MAX_LENGTH, utc_now
+
+if TYPE_CHECKING:
+    from core.aim.storage.project_db import ProjectDatabase
 
 
 class MemoryBase(BaseModel):
@@ -104,7 +111,7 @@ class SearchResponse(BaseModel):
 class MemoryRepository:
     """Memory repository with versioning and FTS5 support."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.db = project_db
 
     async def create(
@@ -122,10 +129,10 @@ class MemoryRepository:
         source_type: str = "agent_generation",
         source_agent_id: str | None = None,
         source_reference: str | None = None,
-    ) -> dict:
-        now = datetime.utcnow().isoformat()
+    ) -> dict[str, Any]:
+        now = utc_now()
         content_hash = hashlib.sha256(content.encode()).hexdigest()
-        version_id = str(__import__("uuid").uuid4())
+        version_id = str(uuid.uuid4())
 
         pool = await self.db._get_pool()
         async with pool.acquire() as conn:
@@ -133,7 +140,9 @@ class MemoryRepository:
             try:
                 await conn.execute(
                     """
-                    INSERT INTO memories (memory_id, project_id, partition_id, owner_agent_id, memory_type, visibility, status, current_version, title, tags, metadata, created_at, updated_at)
+                    INSERT INTO memories (memory_id, project_id, partition_id,
+                                          owner_agent_id, memory_type, visibility, status,
+                                          current_version, title, tags, metadata, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -155,7 +164,9 @@ class MemoryRepository:
 
                 await conn.execute(
                     """
-                    INSERT INTO memory_versions (version_id, memory_id, version_number, content, content_hash, change_reason, created_by, created_at, metadata)
+                    INSERT INTO memory_versions (version_id, memory_id, version_number,
+                                                 content, content_hash, change_reason,
+                                                 created_by, created_at, metadata)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -173,11 +184,13 @@ class MemoryRepository:
 
                 await conn.execute(
                     """
-                    INSERT INTO memory_sources (source_id, memory_id, source_type, source_agent_id, source_reference, source_metadata, created_at)
+                    INSERT INTO memory_sources (source_id, memory_id, source_type,
+                                                source_agent_id, source_reference,
+                                                source_metadata, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        str(__import__("uuid").uuid4()),
+                        str(uuid.uuid4()),
                         memory_id,
                         source_type,
                         source_agent_id,
@@ -219,9 +232,11 @@ class MemoryRepository:
             },
         }
 
-    async def get_by_id(self, memory_id: str, version: str = "latest") -> dict | None:
+    async def get_by_id(self, memory_id: str, version: str = "latest") -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT memory_id, project_id, partition_id, owner_agent_id, memory_type, visibility, status, current_version, title, tags, metadata, created_at, updated_at FROM memories WHERE memory_id = ?",
+            "SELECT memory_id, project_id, partition_id, owner_agent_id, memory_type, "
+            "visibility, status, current_version, title, tags, metadata, created_at, updated_at "
+            "FROM memories WHERE memory_id = ?",
             (memory_id,),
         )
         if not row:
@@ -240,7 +255,9 @@ class MemoryRepository:
                 version_num = memory["current_version"]
 
         version_row = await self.db.fetchone(
-            "SELECT version_id, memory_id, version_number, content, content_hash, change_reason, created_by, created_at, metadata FROM memory_versions WHERE memory_id = ? AND version_number = ?",
+            "SELECT version_id, memory_id, version_number, content, content_hash, "
+            "change_reason, created_by, created_at, metadata "
+            "FROM memory_versions WHERE memory_id = ? AND version_number = ?",
             (memory_id, version_num),
         )
         if version_row:
@@ -260,29 +277,29 @@ class MemoryRepository:
         metadata: dict[str, Any] | None = None,
         change_reason: str | None = None,
         expected_version: int = 1,
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         memory = await self.get_by_id(memory_id)
         if not memory:
             return None
 
         if memory["current_version"] != expected_version:
-            from core.aim.exceptions import VersionConflictError
-
             raise VersionConflictError(expected_version, memory["current_version"])
 
         new_version = memory["current_version"] + 1
-        now = datetime.utcnow().isoformat()
+        now = utc_now()
 
         update_fields = []
         update_params = []
 
         if content is not None:
             content_hash = hashlib.sha256(content.encode()).hexdigest()
-            version_id = str(__import__("uuid").uuid4())
+            version_id = str(uuid.uuid4())
 
             await self.db.execute(
                 """
-                INSERT INTO memory_versions (version_id, memory_id, version_number, content, content_hash, change_reason, created_by, created_at, metadata)
+                INSERT INTO memory_versions (version_id, memory_id, version_number,
+                                             content, content_hash, change_reason,
+                                             created_by, created_at, metadata)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
@@ -328,14 +345,14 @@ class MemoryRepository:
             "UPDATE memories SET status = 'archived', updated_at = datetime('now') WHERE memory_id = ?",
             (memory_id,),
         )
-        return cursor.rowcount > 0
+        return (cursor.rowcount or 0) > 0
 
     async def delete(self, memory_id: str) -> bool:
         cursor = await self.db.execute(
             "DELETE FROM memories WHERE memory_id = ?",
             (memory_id,),
         )
-        return cursor.rowcount > 0
+        return (cursor.rowcount or 0) > 0
 
     async def list(
         self,
@@ -346,9 +363,13 @@ class MemoryRepository:
         status: str = "active",
         limit: int = 50,
         offset: int = 0,
-    ) -> list[dict]:
-        query = "SELECT memory_id, project_id, partition_id, owner_agent_id, memory_type, visibility, status, current_version, title, tags, metadata, created_at, updated_at FROM memories WHERE project_id = ? AND status = ?"
-        params = [project_id, status]
+    ) -> list[dict[str, Any]]:
+        query = (
+            "SELECT memory_id, project_id, partition_id, owner_agent_id, memory_type, "
+            "visibility, status, current_version, title, tags, metadata, created_at, updated_at "
+            "FROM memories WHERE project_id = ? AND status = ?"
+        )
+        params: list[str | int] = [project_id, status]
 
         if partition_id:
             query += " AND partition_id = ?"
@@ -400,9 +421,11 @@ class MemoryRepository:
         row = await self.db.fetchone(query, tuple(params))
         return row[0] if row else 0
 
-    async def get_history(self, memory_id: str, limit: int = 20, offset: int = 0) -> list[dict]:
+    async def get_history(self, memory_id: str, limit: int = 20, offset: int = 0) -> list[dict[str, Any]]:  # type: ignore[valid-type]
         rows = await self.db.fetchall(
-            "SELECT version_id, memory_id, version_number, content, content_hash, change_reason, created_by, created_at, metadata FROM memory_versions WHERE memory_id = ? ORDER BY version_number DESC LIMIT ? OFFSET ?",
+            "SELECT version_id, memory_id, version_number, content, content_hash, "
+            "change_reason, created_by, created_at, metadata "
+            "FROM memory_versions WHERE memory_id = ? ORDER BY version_number DESC LIMIT ? OFFSET ?",
             (memory_id, limit, offset),
         )
         results = []
@@ -414,7 +437,7 @@ class MemoryRepository:
 
     async def search(self, request: SearchRequest) -> SearchResponse:
         conditions = ["m.project_id = ?", "m.status = 'active'"]
-        params = [request.project_id]
+        params: list[Any] = [request.project_id]
 
         if request.partitions:
             placeholders = ",".join(["?"] * len(request.partitions))
@@ -448,11 +471,13 @@ class MemoryRepository:
 
         if request.rank_by in {"relevance", "hybrid"}:
             query = f"""
-            SELECT m.memory_id, m.title, mv.content, m.memory_type, m.partition_id, m.owner_agent_id, m.current_version, m.created_at, m.updated_at,
+            SELECT m.memory_id, m.title, mv.content, m.memory_type, m.partition_id,
+                   m.owner_agent_id, m.current_version, m.created_at, m.updated_at,
                    rank
             FROM memory_fts f
             JOIN memories m ON f.memory_id = m.memory_id
-            JOIN memory_versions mv ON mv.memory_id = m.memory_id AND mv.version_number = m.current_version
+            JOIN memory_versions mv ON mv.memory_id = m.memory_id
+                 AND mv.version_number = m.current_version
             WHERE {where_clause} AND f.content_text MATCH ?
             ORDER BY rank
             LIMIT ? OFFSET ?
@@ -461,9 +486,11 @@ class MemoryRepository:
             params.extend([request.limit, request.offset])
         else:
             query = f"""
-            SELECT m.memory_id, m.title, mv.content, m.memory_type, m.partition_id, m.owner_agent_id, m.current_version, m.created_at, m.updated_at
+            SELECT m.memory_id, m.title, mv.content, m.memory_type, m.partition_id,
+                   m.owner_agent_id, m.current_version, m.created_at, m.updated_at
             FROM memories m
-            JOIN memory_versions mv ON mv.memory_id = m.memory_id AND mv.version_number = m.current_version
+            JOIN memory_versions mv ON mv.memory_id = m.memory_id
+                 AND mv.version_number = m.current_version
             WHERE {where_clause}
             ORDER BY m.updated_at DESC
             LIMIT ? OFFSET ?
@@ -475,7 +502,7 @@ class MemoryRepository:
         results = []
         for row in rows:
             content = row[2] if len(row) > 2 else ""
-            snippet = content[:200] + "..." if len(content) > 200 else content
+            snippet = content[:SNIPPET_MAX_LENGTH] + "..." if len(content) > SNIPPET_MAX_LENGTH else content
             results.append(
                 SearchResult(
                     memory_id=UUID(row[0]),
@@ -500,7 +527,7 @@ class MemoryRepository:
 class MemoryService:
     """Memory service with versioning and search."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.repo = MemoryRepository(project_db)
 
     async def create(
@@ -518,8 +545,6 @@ class MemoryService:
         source_agent_id: str | None = None,
         source_reference: str | None = None,
     ) -> MemoryResponse:
-        import uuid
-
         memory_id = str(uuid.uuid4())
         data = await self.repo.create(
             memory_id=memory_id,
@@ -581,17 +606,25 @@ class MemoryService:
         limit: int = 50,
         offset: int = 0,
     ) -> MemoryListResponse:
-        memories_data = await self.repo.list(project_id, partition_id, memory_type, visibility, status, limit, offset)
+        memories_data = await self.repo.list(
+            project_id, partition_id, memory_type, visibility, status, limit, offset
+        )
         total = await self.repo.count(project_id, partition_id, memory_type, visibility, status)
         memories = [MemoryResponse(**m) for m in memories_data]
         return MemoryListResponse(data=memories, meta={"total": total, "limit": limit, "offset": offset})
 
     async def get_history(self, memory_id: str, limit: int = 20, offset: int = 0) -> MemoryHistoryResponse:
-        versions_data = await self.repo.get_history(memory_id, limit, offset)
+        versions_data: list[dict[str, Any]] = await self.repo.get_history(memory_id, limit, offset)
         versions = [MemoryVersionResponse(**v) for v in versions_data]
         return MemoryHistoryResponse(data=versions, meta={"total": len(versions), "limit": limit, "offset": offset})
 
-    async def restore_version(self, memory_id: str, owner_agent_id: str, version_number: int, change_reason: str | None = None) -> MemoryResponse | None:
+    async def restore_version(
+        self,
+        memory_id: str,
+        owner_agent_id: str,
+        version_number: int,
+        change_reason: str | None = None,
+    ) -> MemoryResponse | None:
         memory = await self.repo.get_by_id(memory_id)
         if not memory:
             return None
@@ -624,17 +657,15 @@ class MemoryService:
             return None
 
         if memory["owner_agent_id"] != owner_agent_id:
-            from core.aim.exceptions import AuthorizationError
-
             raise AuthorizationError("Only the owner can publish a memory")
 
         if memory["visibility"] == "project_shared":
             return await self.get(memory_id)
 
-        new_memory_id = str(__import__("uuid").uuid4())
-        now = datetime.utcnow().isoformat()
+        new_memory_id = str(uuid.uuid4())
+        now = utc_now()
         content_hash = hashlib.sha256(memory["version"]["content"].encode()).hexdigest()
-        version_id = str(__import__("uuid").uuid4())
+        version_id = str(uuid.uuid4())
 
         pool = await self.repo.db._get_pool()
         async with pool.acquire() as conn:
@@ -642,7 +673,9 @@ class MemoryService:
             try:
                 await conn.execute(
                     """
-                    INSERT INTO memories (memory_id, project_id, partition_id, owner_agent_id, memory_type, visibility, status, current_version, title, tags, metadata, created_at, updated_at)
+                    INSERT INTO memories (memory_id, project_id, partition_id, owner_agent_id,
+                                          memory_type, visibility, status, current_version, title,
+                                          tags, metadata, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -664,7 +697,9 @@ class MemoryService:
 
                 await conn.execute(
                     """
-                    INSERT INTO memory_versions (version_id, memory_id, version_number, content, content_hash, change_reason, created_by, created_at, metadata)
+                    INSERT INTO memory_versions (version_id, memory_id, version_number,
+                                                 content, content_hash, change_reason,
+                                                 created_by, created_at, metadata)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -682,11 +717,13 @@ class MemoryService:
 
                 await conn.execute(
                     """
-                    INSERT INTO memory_sources (source_id, memory_id, source_type, source_agent_id, source_reference, source_metadata, created_at)
+                    INSERT INTO memory_sources (source_id, memory_id, source_type,
+                                                source_agent_id, source_reference,
+                                                source_metadata, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        str(__import__("uuid").uuid4()),
+                        str(uuid.uuid4()),
                         new_memory_id,
                         "publication",
                         owner_agent_id,

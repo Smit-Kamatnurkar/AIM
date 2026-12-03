@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,32 +18,30 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@dataclass(slots=True)
+class PoolConfig:
+    """Configuration for connection pool."""
+    db_path: str | Path
+    pool_size: int = 5
+    max_pool_size: int = 10
+    pool_recycle_seconds: int = 3600
+    wal_mode: bool = True
+    foreign_keys: bool = True
+    busy_timeout_ms: int = 5000
+    synchronous: str = "NORMAL"
+    wal_autocheckpoint: int = 1000
+
+
 class ConnectionPool:
     """Async SQLite connection pool with WAL mode support."""
 
-    def __init__(
-        self,
-        db_path: str | Path,
-        pool_size: int = 5,
-        max_pool_size: int = 10,
-        pool_recycle_seconds: int = 3600,
-        wal_mode: bool = True,
-        foreign_keys: bool = True,
-        busy_timeout_ms: int = 5000,
-        synchronous: str = "NORMAL",
-        wal_autocheckpoint: int = 1000,
-    ) -> None:
-        self.db_path = Path(db_path).expanduser()
-        self.pool_size = pool_size
-        self.max_pool_size = max_pool_size
-        self.pool_recycle_seconds = pool_recycle_seconds
-        self.wal_mode = wal_mode
-        self.foreign_keys = foreign_keys
-        self.busy_timeout_ms = busy_timeout_ms
-        self.synchronous = synchronous
-        self.wal_autocheckpoint = wal_autocheckpoint
+    def __init__(self, config: PoolConfig) -> None:
+        self.config = config
+        self.db_path = Path(config.db_path).expanduser()
 
-        self._pool: asyncio.Queue[aiosqlite.Connection] = asyncio.Queue(maxsize=max_pool_size)
+        self._pool: asyncio.Queue[aiosqlite.Connection] = asyncio.Queue(
+            maxsize=config.max_pool_size
+        )
         self._created = 0
         self._lock = asyncio.Lock()
         self._initialized = False
@@ -60,7 +60,7 @@ class ConnectionPool:
             # Initialize database with WAL mode once
             await self._initialize_database()
 
-            for _ in range(self.pool_size):
+            for _ in range(self.config.pool_size):
                 conn = await self._create_connection()
                 self._pool.put_nowait(conn)
 
@@ -69,8 +69,8 @@ class ConnectionPool:
                 "Connection pool initialized",
                 extra={
                     "db_path": str(self.db_path),
-                    "pool_size": self.pool_size,
-                    "max_pool_size": self.max_pool_size,
+                    "pool_size": self.config.pool_size,
+                    "max_pool_size": self.config.max_pool_size,
                 },
             )
 
@@ -78,16 +78,17 @@ class ConnectionPool:
         """One-time database initialization with WAL mode."""
         conn = await aiosqlite.connect(
             self.db_path,
-            timeout=self.busy_timeout_ms / 1000,
+            timeout=self.config.busy_timeout_ms / 1000,
             isolation_level=None,
         )
         conn.row_factory = aiosqlite.Row
         try:
-            await conn.execute("PRAGMA foreign_keys = " + ("ON" if self.foreign_keys else "OFF"))
-            await conn.execute(f"PRAGMA synchronous = {self.synchronous}")
-            await conn.execute(f"PRAGMA busy_timeout = {self.busy_timeout_ms}")
-            await conn.execute(f"PRAGMA wal_autocheckpoint = {self.wal_autocheckpoint}")
-            if self.wal_mode:
+            fk = "ON" if self.config.foreign_keys else "OFF"
+            await conn.execute(f"PRAGMA foreign_keys = {fk}")
+            await conn.execute(f"PRAGMA synchronous = {self.config.synchronous}")
+            await conn.execute(f"PRAGMA busy_timeout = {self.config.busy_timeout_ms}")
+            await conn.execute(f"PRAGMA wal_autocheckpoint = {self.config.wal_autocheckpoint}")
+            if self.config.wal_mode:
                 await conn.execute("PRAGMA journal_mode = WAL")
             await conn.commit()
         finally:
@@ -97,7 +98,7 @@ class ConnectionPool:
         """Create a new database connection (PRAGMAs already set during init)."""
         conn = await aiosqlite.connect(
             self.db_path,
-            timeout=self.busy_timeout_ms / 1000,
+            timeout=self.config.busy_timeout_ms / 1000,
             isolation_level=None,
         )
         conn.row_factory = aiosqlite.Row
@@ -105,7 +106,7 @@ class ConnectionPool:
         return conn
 
     @asynccontextmanager
-    async def acquire(self) -> aiosqlite.Connection:
+    async def acquire(self) -> AsyncGenerator[aiosqlite.Connection, None]:
         """Acquire a connection from the pool."""
         if not self._initialized:
             await self.initialize()
@@ -113,7 +114,7 @@ class ConnectionPool:
         try:
             conn = self._pool.get_nowait()
         except asyncio.QueueEmpty:
-            if self._created < self.max_pool_size:
+            if self._created < self.config.max_pool_size:
                 conn = await self._create_connection()
             else:
                 conn = await asyncio.wait_for(self._pool.get(), timeout=10.0)
@@ -163,7 +164,7 @@ class RegistryPool:
     def __init__(self) -> None:
         if not hasattr(self, "_pool"):
             settings = get_settings()
-            self._pool = ConnectionPool(
+            config = PoolConfig(
                 db_path=settings.database.registry_path,
                 pool_size=settings.database.registry_pool_size,
                 max_pool_size=settings.database.registry_pool_size,
@@ -174,6 +175,7 @@ class RegistryPool:
                 synchronous=settings.database.synchronous,
                 wal_autocheckpoint=settings.database.wal_autocheckpoint,
             )
+            self._pool = ConnectionPool(config)
 
     @property
     def pool(self) -> ConnectionPool:
@@ -201,6 +203,22 @@ class ProjectPoolManager:
         self._access_order: list[str] = []
         self._lock = asyncio.Lock()
 
+    @staticmethod
+    def _create_pool_config(project_db_path: Path) -> PoolConfig:
+        """Create pool configuration from settings."""
+        settings = get_settings()
+        return PoolConfig(
+            db_path=project_db_path,
+            pool_size=settings.database.project_pool_size,
+            max_pool_size=settings.database.project_pool_max,
+            pool_recycle_seconds=settings.database.pool_recycle_seconds,
+            wal_mode=settings.database.wal_mode,
+            foreign_keys=settings.database.foreign_keys,
+            busy_timeout_ms=settings.database.busy_timeout_ms,
+            synchronous=settings.database.synchronous,
+            wal_autocheckpoint=settings.database.wal_autocheckpoint,
+        )
+
     async def get_pool(self, project_id: str) -> ConnectionPool:
         """Get or create a connection pool for a project."""
         async with self._lock:
@@ -212,19 +230,9 @@ class ProjectPoolManager:
             if len(self._pools) >= self.max_pools:
                 await self._evict_lru()
 
-            settings = get_settings()
             project_db_path = self.projects_dir / project_id / "memory.db"
-            pool = ConnectionPool(
-                db_path=project_db_path,
-                pool_size=settings.database.project_pool_size,
-                max_pool_size=settings.database.project_pool_max,
-                pool_recycle_seconds=settings.database.pool_recycle_seconds,
-                wal_mode=settings.database.wal_mode,
-                foreign_keys=settings.database.foreign_keys,
-                busy_timeout_ms=settings.database.busy_timeout_ms,
-                synchronous=settings.database.synchronous,
-                wal_autocheckpoint=settings.database.wal_autocheckpoint,
-            )
+            config = self._create_pool_config(project_db_path)
+            pool = ConnectionPool(config)
             await pool.initialize()
 
             self._pools[project_id] = pool
@@ -258,18 +266,19 @@ class ProjectPoolManager:
                 await pool.close()
 
 
-_project_pool_manager: ProjectPoolManager | None = None
+class _ProjectPoolManagerHolder:
+    """Module-level singleton holder for ProjectPoolManager."""
+    instance: ProjectPoolManager | None = None
 
 
 def get_project_pool_manager() -> ProjectPoolManager:
-    global _project_pool_manager
-    if _project_pool_manager is None:
+    if _ProjectPoolManagerHolder.instance is None:
         settings = get_settings()
-        _project_pool_manager = ProjectPoolManager(
+        _ProjectPoolManagerHolder.instance = ProjectPoolManager(
             projects_dir=settings.database.projects_dir,
             max_pools=settings.database.project_pool_max,
         )
-    return _project_pool_manager
+    return _ProjectPoolManagerHolder.instance
 
 
 async def initialize_storage() -> None:

@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import json
 import secrets
+import uuid
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from argon2 import PasswordHasher
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.aim.exceptions import ConflictError
 from core.aim.partitions.models import PartitionService
 from core.aim.storage.config import get_settings
+from core.aim.utils import CREDENTIAL_PARTS_COUNT, CREDENTIAL_PREFIX_LENGTH, utc_now
+
+if TYPE_CHECKING:
+    from core.aim.storage.project_db import ProjectDatabase
 
 
 class AgentBase(BaseModel):
@@ -97,7 +104,7 @@ class CredentialManager:
             return None
         # Format: aim_{project_id[:8]}_{agent_name[:8]}_{random}
         parts = credential[len(self.prefix):].split("_", 2)
-        if len(parts) != 3:
+        if len(parts) != CREDENTIAL_PARTS_COUNT:
             return None
         return parts[0], parts[1]
 
@@ -105,7 +112,7 @@ class CredentialManager:
 class AgentRepository:
     """Agent repository for project database operations."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.db = project_db
 
     async def create(
@@ -118,11 +125,12 @@ class AgentRepository:
         credential_hash: str,
         credential_type: str,
         metadata: dict[str, Any],
-    ) -> dict:
-        now = datetime.utcnow().isoformat()
+    ) -> dict[str, Any]:
+        now = utc_now()
         await self.db.execute(
             """
-            INSERT INTO agents (agent_id, project_id, name, description, role, credential_hash, credential_type, status, created_at, metadata)
+            INSERT INTO agents (agent_id, project_id, name, description, role,
+                                credential_hash, credential_type, status, created_at, metadata)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -151,23 +159,39 @@ class AgentRepository:
             "metadata": metadata,
         }
 
-    async def get_by_id(self, agent_id: str) -> dict | None:
+    async def get_by_id(self, agent_id: str) -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT agent_id, project_id, name, description, role, credential_hash, credential_type, status, created_at, last_active_at, metadata FROM agents WHERE agent_id = ?",
+            "SELECT agent_id, project_id, name, description, role, credential_hash, "
+            "credential_type, status, created_at, last_active_at, metadata "
+            "FROM agents WHERE agent_id = ?",
             (agent_id,),
         )
-        return dict(row) if row else None
+        if row:
+            data = dict(row)
+            data["metadata"] = json.loads(data["metadata"]) if data["metadata"] else {}
+            return data
+        return None
 
-    async def get_by_name(self, project_id: str, name: str) -> dict | None:
+    async def get_by_name(self, project_id: str, name: str) -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT agent_id, project_id, name, description, role, credential_hash, credential_type, status, created_at, last_active_at, metadata FROM agents WHERE project_id = ? AND name = ?",
+            "SELECT agent_id, project_id, name, description, role, credential_hash, "
+            "credential_type, status, created_at, last_active_at, metadata "
+            "FROM agents WHERE project_id = ? AND name = ?",
             (project_id, name),
         )
-        return dict(row) if row else None
+        if row:
+            data = dict(row)
+            data["metadata"] = json.loads(data["metadata"]) if data["metadata"] else {}
+            return data
+        return None
 
-    async def list(self, project_id: str, status: str | None = None, limit: int = 50, offset: int = 0) -> list[dict]:
-        query = "SELECT agent_id, project_id, name, description, role, credential_hash, credential_type, status, created_at, last_active_at, metadata FROM agents WHERE project_id = ?"
-        params = [project_id]
+    async def list(self, project_id: str, status: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        query = (
+            "SELECT agent_id, project_id, name, description, role, credential_hash, "
+            "credential_type, status, created_at, last_active_at, metadata "
+            "FROM agents WHERE project_id = ?"
+        )
+        params: list[str | int] = [project_id]
 
         if status:
             query += " AND status = ?"
@@ -177,7 +201,12 @@ class AgentRepository:
         params.extend([limit, offset])
 
         rows = await self.db.fetchall(query, tuple(params))
-        return [dict(row) for row in rows]
+        results = []
+        for row in rows:
+            data = dict(row)
+            data["metadata"] = json.loads(data["metadata"]) if data["metadata"] else {}
+            results.append(data)
+        return results
 
     async def count(self, project_id: str, status: str | None = None) -> int:
         query = "SELECT COUNT(*) FROM agents WHERE project_id = ?"
@@ -190,9 +219,9 @@ class AgentRepository:
         row = await self.db.fetchone(query, tuple(params))
         return row[0] if row else 0
 
-    async def update(self, agent_id: str, update: AgentUpdate) -> dict | None:
+    async def update(self, agent_id: str, update: AgentUpdate) -> dict[str, Any] | None:
         fields = []
-        params = []
+        params: list[Any] = []
 
         if update.name is not None:
             fields.append("name = ?")
@@ -228,7 +257,7 @@ class AgentRepository:
         return cursor.rowcount > 0
 
     async def update_last_active(self, agent_id: str) -> bool:
-        now = datetime.utcnow().isoformat()
+        now = utc_now()
         cursor = await self.db.execute(
             "UPDATE agents SET last_active_at = ? WHERE agent_id = ?",
             (now, agent_id),
@@ -246,7 +275,7 @@ class AgentRepository:
 class AgentService:
     """Agent service with credential management."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.repo = AgentRepository(project_db)
         self.credential_manager = CredentialManager()
         self.partition_service = PartitionService(project_db)
@@ -261,11 +290,7 @@ class AgentService:
     ) -> AgentCredentialResponse:
         existing = await self.repo.get_by_name(project_id, name)
         if existing:
-            from core.aim.exceptions import ConflictError
-
             raise ConflictError(f"Agent with name '{name}' already exists in project")
-
-        import uuid
 
         agent_id = str(uuid.uuid4())
         credential, credential_hash = self.credential_manager.generate_credential(project_id, name)
@@ -321,13 +346,25 @@ class AgentService:
         agent = await self.repo.get_by_id(agent_id)
         if not agent or agent["project_id"] != project_id:
             return False
-        return await self.repo.update(agent_id, AgentUpdate(status="suspended")) is not None
+        return (
+            await self.repo.update(
+                agent_id,
+                AgentUpdate(status="suspended", name=None, description=None, role=None),
+            )
+            is not None
+        )
 
     async def activate(self, project_id: str, agent_id: str) -> bool:
         agent = await self.repo.get_by_id(agent_id)
         if not agent or agent["project_id"] != project_id:
             return False
-        return await self.repo.update(agent_id, AgentUpdate(status="active")) is not None
+        return (
+            await self.repo.update(
+                agent_id,
+                AgentUpdate(status="active", name=None, description=None, role=None),
+            )
+            is not None
+        )
 
     async def rotate_credential(self, project_id: str, agent_id: str) -> str | None:
         agent = await self.repo.get_by_id(agent_id)
@@ -338,7 +375,7 @@ class AgentService:
         await self.repo.update_credential(agent_id, credential_hash)
         return credential
 
-    async def authenticate(self, project_id: str, credential: str) -> dict | None:
+    async def authenticate(self, project_id: str, credential: str) -> dict[str, Any] | None:
         """Authenticate agent by credential."""
         parts = self.credential_manager.extract_credential_parts(credential)
         if not parts:
@@ -353,10 +390,12 @@ class AgentService:
         agents = await repo.list(project_id, status="active", limit=100, offset=0)
 
         for agent in agents:
-            if agent["name"][:8] == agent_name_prefix:
-                if self.credential_manager.verify_credential(credential, agent["credential_hash"]):
-                    if agent["status"] == "active":
-                        await repo.update_last_active(agent["agent_id"])
-                        return agent
+            if (
+                agent["name"][:CREDENTIAL_PREFIX_LENGTH] == agent_name_prefix
+                and self.credential_manager.verify_credential(credential, agent["credential_hash"])
+                and agent["status"] == "active"
+            ):
+                await repo.update_last_active(agent["agent_id"])
+                return agent
 
         return None

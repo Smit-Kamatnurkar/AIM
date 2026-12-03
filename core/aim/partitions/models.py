@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from core.aim.exceptions import ConflictError
+from core.aim.utils import utc_now
+
+if TYPE_CHECKING:
+    from core.aim.storage.project_db import ProjectDatabase
 
 
 class PartitionBase(BaseModel):
@@ -38,7 +45,7 @@ class PartitionListResponse(BaseModel):
 class PartitionRepository:
     """Partition repository for project database operations."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.db = project_db
 
     async def create(
@@ -51,11 +58,13 @@ class PartitionRepository:
         name: str | None,
         description: str | None,
         config: dict[str, Any],
-    ) -> dict:
-        now = datetime.utcnow().isoformat()
+    ) -> dict[str, Any]:
+        now = utc_now()
         await self.db.execute(
             """
-            INSERT INTO partitions (partition_id, project_id, owner_agent_id, partition_type, visibility, name, description, created_at, config)
+            INSERT INTO partitions (partition_id, project_id, owner_agent_id,
+                                    partition_type, visibility, name, description,
+                                    created_at, config)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -82,9 +91,11 @@ class PartitionRepository:
             "config": config,
         }
 
-    async def get_by_id(self, partition_id: str) -> dict | None:
+    async def get_by_id(self, partition_id: str) -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT partition_id, project_id, owner_agent_id, partition_type, visibility, name, description, created_at, config FROM partitions WHERE partition_id = ?",
+            "SELECT partition_id, project_id, owner_agent_id, partition_type, "
+            "visibility, name, description, created_at, config "
+            "FROM partitions WHERE partition_id = ?",
             (partition_id,),
         )
         if row:
@@ -93,9 +104,12 @@ class PartitionRepository:
             return data
         return None
 
-    async def get_private_partition(self, project_id: str, agent_id: str) -> dict | None:
+    async def get_private_partition(self, project_id: str, agent_id: str) -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT partition_id, project_id, owner_agent_id, partition_type, visibility, name, description, created_at, config FROM partitions WHERE project_id = ? AND owner_agent_id = ? AND partition_type = 'agent_private'",
+            "SELECT partition_id, project_id, owner_agent_id, partition_type, "
+            "visibility, name, description, created_at, config "
+            "FROM partitions WHERE project_id = ? AND owner_agent_id = ? "
+            "AND partition_type = 'agent_private'",
             (project_id, agent_id),
         )
         if row:
@@ -104,9 +118,11 @@ class PartitionRepository:
             return data
         return None
 
-    async def get_shared_partition(self, project_id: str) -> dict | None:
+    async def get_shared_partition(self, project_id: str) -> dict[str, Any] | None:
         row = await self.db.fetchone(
-            "SELECT partition_id, project_id, owner_agent_id, partition_type, visibility, name, description, created_at, config FROM partitions WHERE project_id = ? AND partition_type = 'project_shared'",
+            "SELECT partition_id, project_id, owner_agent_id, partition_type, "
+            "visibility, name, description, created_at, config "
+            "FROM partitions WHERE project_id = ? AND partition_type = 'project_shared'",
             (project_id,),
         )
         if row:
@@ -115,9 +131,15 @@ class PartitionRepository:
             return data
         return None
 
-    async def list(self, project_id: str, partition_type: str | None = None, limit: int = 50, offset: int = 0) -> list[dict]:
-        query = "SELECT partition_id, project_id, owner_agent_id, partition_type, visibility, name, description, created_at, config FROM partitions WHERE project_id = ?"
-        params = [project_id]
+    async def list(
+        self, project_id: str, partition_type: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[dict[str, Any]]:
+        query = (
+            "SELECT partition_id, project_id, owner_agent_id, partition_type, "
+            "visibility, name, description, created_at, config "
+            "FROM partitions WHERE project_id = ?"
+        )
+        params: list[str | int] = [project_id]
 
         if partition_type:
             query += " AND partition_type = ?"
@@ -149,7 +171,7 @@ class PartitionRepository:
 class PartitionService:
     """Partition service with auto-creation logic."""
 
-    def __init__(self, project_db) -> None:
+    def __init__(self, project_db: ProjectDatabase) -> None:
         self.repo = PartitionRepository(project_db)
 
     async def create_private_partition(
@@ -157,11 +179,7 @@ class PartitionService:
     ) -> PartitionResponse:
         existing = await self.repo.get_private_partition(project_id, agent_id)
         if existing:
-            from core.aim.exceptions import ConflictError
-
             raise ConflictError(f"Private partition for agent {agent_id} already exists")
-
-        import uuid
 
         partition_id = str(uuid.uuid4())
         data = await self.repo.create(
@@ -181,11 +199,7 @@ class PartitionService:
     ) -> PartitionResponse:
         existing = await self.repo.get_shared_partition(project_id)
         if existing:
-            from core.aim.exceptions import ConflictError
-
             raise ConflictError(f"Shared partition for project {project_id} already exists")
-
-        import uuid
 
         partition_id = str(uuid.uuid4())
         data = await self.repo.create(
@@ -218,9 +232,12 @@ class PartitionService:
         partitions_data = await self.repo.list(project_id, partition_type, limit, offset)
         total = await self.repo.count(project_id, partition_type)
         partitions = [PartitionResponse(**p) for p in partitions_data]
-        return PartitionListResponse(data=partitions, meta={"total": total, "limit": limit, "offset": offset})
+        meta = {"total": total, "limit": limit, "offset": offset}
+        return PartitionListResponse(data=partitions, meta=meta)
 
-    async def ensure_default_partitions(self, project_id: str, agent_id: str) -> tuple[PartitionResponse, PartitionResponse]:
+    async def ensure_default_partitions(
+        self, project_id: str, agent_id: str
+    ) -> tuple[PartitionResponse, PartitionResponse]:
         """Ensure both private and shared partitions exist for a project/agent."""
         private = await self.get_private(project_id, agent_id)
         if not private:

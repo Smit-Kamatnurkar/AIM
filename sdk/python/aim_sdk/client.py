@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from typing import Any, Optional
-from urllib.parse import urljoin
-
 import httpx
 
 from .models import (
@@ -81,7 +77,7 @@ def _handle_response(response: httpx.Response) -> dict:
             message = error.get("message", response.text)
             code = error.get("code", "UNKNOWN_ERROR")
             details = error.get("details", {})
-        except Exception:
+        except (ValueError, KeyError, TypeError):
             message = response.text
             code = "UNKNOWN_ERROR"
             details = {}
@@ -114,7 +110,7 @@ class AIMClient:
     def __init__(
         self,
         base_url: str = "http://localhost:8000",
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         timeout: float = 30.0,
     ):
         """
@@ -152,7 +148,7 @@ class AIMClient:
             )
         return self._client
 
-    def _headers(self, project_id: str, api_key: Optional[str] = None, agent_id: Optional[str] = None) -> dict:
+    def _headers(self, project_id: str, api_key: str | None = None, agent_id: str | None = None) -> dict:
         headers = {"Content-Type": "application/json"}
         key = api_key or self.api_key
         if key:
@@ -182,7 +178,7 @@ class AIMClient:
         data = _handle_response(resp)
         return Project(**data["data"])
 
-    def list_projects(self, status: Optional[str] = None, limit: int = 50, offset: int = 0) -> list[Project]:
+    def list_projects(self, status: str | None = None, limit: int = 50, offset: int = 0) -> list[Project]:
         """List projects."""
         client = self._get_client()
         params = {"limit": limit, "offset": offset}
@@ -220,7 +216,7 @@ class AIMClient:
         data = _handle_response(resp)
         return Agent(**data["data"])
 
-    def list_agents(self, project_id: str, status: Optional[str] = None, limit: int = 50, offset: int = 0) -> list[Agent]:
+    def list_agents(self, project_id: str, status: str | None = None, limit: int = 50, offset: int = 0) -> list[Agent]:
         """List agents in a project."""
         client = self._get_client()
         params = {"limit": limit, "offset": offset}
@@ -246,7 +242,7 @@ class AIMClient:
         data = _handle_response(resp)
         return Memory(**data["data"])
 
-    def get_memory(self, project_id: str, memory_id: str, version: str = "latest", api_key: Optional[str] = None, agent_id: Optional[str] = None) -> Memory:
+    def get_memory(self, project_id: str, memory_id: str, version: str = "latest", api_key: str | None = None, agent_id: str | None = None) -> Memory:
         """Get a memory by ID."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -274,14 +270,14 @@ class AIMClient:
     def list_memories(
         self,
         project_id: str,
-        partition_id: Optional[str] = None,
-        memory_type: Optional[str] = None,
-        visibility: Optional[str] = None,
+        partition_id: str | None = None,
+        memory_type: str | None = None,
+        visibility: str | None = None,
         status: str = "active",
         limit: int = 50,
         offset: int = 0,
-        api_key: Optional[str] = None,
-        agent_id: Optional[str] = None,
+        api_key: str | None = None,
+        agent_id: str | None = None,
     ) -> list[Memory]:
         """List memories."""
         client = self._get_client()
@@ -305,7 +301,7 @@ class AIMClient:
         data = _handle_response(resp)
         return [SearchResult(**r) for r in data["data"]]
 
-    def get_memory_history(self, project_id: str, memory_id: str, limit: int = 20, offset: int = 0, api_key: Optional[str] = None, agent_id: Optional[str] = None) -> list[dict]:
+    def get_memory_history(self, project_id: str, memory_id: str, limit: int = 20, offset: int = 0, api_key: str | None = None, agent_id: str | None = None) -> list[dict]:
         """Get memory version history."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -314,7 +310,7 @@ class AIMClient:
         data = _handle_response(resp)
         return data["data"]
 
-    def publish_memory(self, project_id: str, memory_id: str, target_partition_id: str, change_reason: Optional[str] = None, api_key: str = "", agent_id: str = "") -> Memory:
+    def publish_memory(self, project_id: str, memory_id: str, target_partition_id: str, change_reason: str | None = None, api_key: str = "", agent_id: str = "") -> Memory:
         """Publish a memory to shared partition."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -325,7 +321,7 @@ class AIMClient:
         data = _handle_response(resp)
         return Memory(**data["data"])
 
-    def restore_memory_version(self, project_id: str, memory_id: str, version_number: int, change_reason: Optional[str] = None, api_key: str = "", agent_id: str = "") -> Memory:
+    def restore_memory_version(self, project_id: str, memory_id: str, version_number: int, change_reason: str | None = None, api_key: str = "", agent_id: str = "") -> Memory:
         """Restore a memory to a previous version."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -337,7 +333,7 @@ class AIMClient:
         return Memory(**data["data"])
 
     # Partition operations
-    def get_partition(self, project_id: str, partition_id: str, api_key: Optional[str] = None, agent_id: Optional[str] = None) -> Partition:
+    def get_partition(self, project_id: str, partition_id: str, api_key: str | None = None, agent_id: str | None = None) -> Partition:
         """Get partition by ID."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -345,7 +341,7 @@ class AIMClient:
         data = _handle_response(resp)
         return Partition(**data["data"])
 
-    def list_partitions(self, project_id: str, partition_type: Optional[str] = None, api_key: Optional[str] = None, agent_id: Optional[str] = None) -> list[Partition]:
+    def list_partitions(self, project_id: str, partition_type: str | None = None, api_key: str | None = None, agent_id: str | None = None) -> list[Partition]:
         """List partitions."""
         client = self._get_client()
         headers = self._headers(project_id, api_key, agent_id)
@@ -356,7 +352,7 @@ class AIMClient:
         data = _handle_response(resp)
         return [Partition(**p) for p in data["data"]]
 
-    def get_private_partition(self, project_id: str, agent_id: str, api_key: Optional[str] = None) -> Partition:
+    def get_private_partition(self, project_id: str, agent_id: str, api_key: str | None = None) -> Partition:
         """Get private partition for an agent."""
         partitions = self.list_partitions(project_id, partition_type="agent_private", api_key=api_key, agent_id=agent_id)
         agent_uuid = str(agent_id)
@@ -365,7 +361,7 @@ class AIMClient:
                 return p
         raise NotFoundError("Private partition", agent_id)
 
-    def get_shared_partition(self, project_id: str, api_key: Optional[str] = None, agent_id: Optional[str] = None) -> Partition:
+    def get_shared_partition(self, project_id: str, api_key: str | None = None, agent_id: str | None = None) -> Partition:
         """Get shared partition for a project."""
         partitions = self.list_partitions(project_id, partition_type="project_shared", api_key=api_key, agent_id=agent_id)
         if partitions:

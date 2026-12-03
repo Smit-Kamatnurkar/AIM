@@ -2,31 +2,31 @@
 
 from .client import AIMClient
 from .models import (
-    Project,
-    ProjectCreate,
-    ProjectUpdate,
     Agent,
     AgentCreate,
     Memory,
     MemoryCreate,
     MemoryUpdate,
+    Partition,
+    Project,
+    ProjectCreate,
+    ProjectUpdate,
     SearchRequest,
     SearchResult,
-    Partition,
 )
 
 __version__ = "0.1.0"
 __all__ = [
     "AIMClient",
-    "Project",
-    "ProjectCreate",
-    "ProjectUpdate",
     "Agent",
     "AgentCreate",
     "Memory",
     "MemoryCreate",
     "MemoryUpdate",
+    "Partition",
+    "Project",
+    "ProjectCreate",
+    "ProjectUpdate",
     "SearchRequest",
     "SearchResult",
-    "Partition",
 ]

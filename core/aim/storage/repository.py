@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import aiosqlite
 
@@ -56,7 +57,7 @@ class BaseRepository[T](ABC):
         """Primary key column name."""
 
     @staticmethod
-    def _row_to_dict(row: aiosqlite.Row) -> dict:
+    def _row_to_dict(row: aiosqlite.Row) -> dict[str, Any] | None:
         """Convert sqlite row to dict."""
         return dict(row) if row else None
 
@@ -106,7 +107,7 @@ class TransactionManager:
         self.base_delay_ms = base_delay_ms
 
     @asynccontextmanager
-    async def transaction(self):
+    async def transaction(self) -> AsyncGenerator[aiosqlite.Connection, None]:
         """Execute a transaction with automatic retry on busy."""
         pool = await self.db._get_pool()
         attempt = 0
@@ -117,7 +118,6 @@ class TransactionManager:
                     await conn.execute("BEGIN IMMEDIATE TRANSACTION")
                     yield conn
                     await conn.commit()
-                    return
                 except aiosqlite.OperationalError as e:
                     await conn.rollback()
                     if "database is locked" in str(e) or "SQLITE_BUSY" in str(e):
@@ -127,13 +127,17 @@ class TransactionManager:
                             raise RepositoryError(msg) from e
                         delay = self.base_delay_ms * (2 ** (attempt - 1)) / 1000
                         await asyncio.sleep(delay)
-                    else:
-                        raise RepositoryError(f"Transaction error: {e}") from e
+                        continue
+                    raise RepositoryError(f"Transaction error: {e}") from e
                 except Exception:
                     await conn.rollback()
                     raise
+                else:
+                    return
 
-    async def execute_in_transaction(self, operations: list[callable]) -> list:
+    async def execute_in_transaction(
+        self, operations: list[Callable[[aiosqlite.Connection], Awaitable[Any]]]
+    ) -> list[Any]:
         """Execute multiple operations in a single transaction."""
         results = []
         async with self.transaction() as conn:

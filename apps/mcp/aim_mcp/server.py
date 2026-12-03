@@ -6,23 +6,19 @@ import asyncio
 import json
 import os
 import sys
-from typing import Any, Optional
 
-from mcp.server import Server
+from aim_sdk import AgentCreate, AIMClient, MemoryCreate, ProjectCreate, SearchRequest
+from mcp.server.lowlevel.server import ServerRequestContext
 from mcp.server.stdio import stdio_server
 from mcp.types import (
     CallToolRequest,
     CallToolResult,
     ListToolsRequest,
     ListToolsResult,
+    PaginatedRequestParams,
     TextContent,
     Tool,
-    PaginatedRequestParams,
 )
-from mcp.server.lowlevel.server import ServerRequestContext
-
-from aim_sdk import AIMClient, ProjectCreate, AgentCreate, MemoryCreate, SearchRequest
-from aim_sdk.client import AIMError, NotFoundError, AuthorizationError
 
 
 class AIMMCPServer:
@@ -30,15 +26,15 @@ class AIMMCPServer:
 
     def __init__(self, base_url: str = "http://localhost:8000"):
         self.base_url = base_url
-        self.client: Optional[AIMClient] = None
-        self.project_id: Optional[str] = None
-        self.credential: Optional[str] = None
-        self.agent_id: Optional[str] = None
+        self.client: AIMClient | None = None
+        self.project_id: str | None = None
+        self.credential: str | None = None
+        self.agent_id: str | None = None
 
     async def initialize(self, project_name: str, agent_name: str) -> dict:
         """Initialize connection to AIM server and set up project/agent."""
         self.client = AIMClient(base_url=self.base_url)
-        
+
         # Create or get project
         try:
             project = self.client.create_project(ProjectCreate(
@@ -54,9 +50,9 @@ class AIMMCPServer:
                     raise
             else:
                 raise
-        
+
         self.project_id = str(project.project_id)
-        
+
         # Register or get agent
         try:
             agent = self.client.register_agent(self.project_id, AgentCreate(
@@ -72,10 +68,10 @@ class AIMMCPServer:
                     raise
             else:
                 raise
-        
+
         self.agent_id = str(agent.agent_id)
         self.credential = agent.credential
-        
+
         return {
             "project_id": self.project_id,
             "agent_id": self.agent_id,
@@ -94,16 +90,16 @@ class AIMMCPServer:
         projects = self.client.list_projects()
         return [{"project_id": str(p.project_id), "name": p.name, "status": p.status} for p in projects]
 
-    async def get_project_context(self, project_id: Optional[str] = None) -> dict:
+    async def get_project_context(self, project_id: str | None = None) -> dict:
         """Get project overview including agents, partitions, memory counts."""
         pid = project_id or self.project_id
         if not pid:
             raise ValueError("No project ID specified")
-        
+
         project = self.client.get_project(pid)
         agents = self.client.list_agents(pid)
         partitions = self.client.list_partitions(pid)
-        
+
         # Get memory counts per partition
         memory_counts = {}
         for partition in partitions:
@@ -112,7 +108,7 @@ class AIMMCPServer:
                 memory_counts[str(partition.partition_id)] = len(memories)
             except Exception:
                 memory_counts[str(partition.partition_id)] = 0
-        
+
         return {
             "project": {
                 "project_id": str(project.project_id),
@@ -136,11 +132,11 @@ class AIMMCPServer:
             ],
         }
 
-    async def search_memory(self, query: str, limit: int = 10, memory_types: Optional[list[str]] = None) -> list[dict]:
+    async def search_memory(self, query: str, limit: int = 10, memory_types: list[str] | None = None) -> list[dict]:
         """Search memories across accessible partitions."""
         if not self.project_id or not self.credential or not self.agent_id:
             raise ValueError("Not initialized. Call initialize() first.")
-        
+
         results = self.client.search_memories(
             project_id=self.project_id,
             request=SearchRequest(
@@ -152,7 +148,7 @@ class AIMMCPServer:
             api_key=self.credential,
             agent_id=self.agent_id
         )
-        
+
         return [
             {
                 "memory_id": str(r.memory_id),
@@ -165,13 +161,13 @@ class AIMMCPServer:
             for r in results
         ]
 
-    async def store_memory(self, title: str, content: str, memory_type: str = "semantic", tags: Optional[list[str]] = None) -> dict:
+    async def store_memory(self, title: str, content: str, memory_type: str = "semantic", tags: list[str] | None = None) -> dict:
         """Store a new memory in the agent's private partition."""
         if not self.project_id or not self.credential or not self.agent_id:
             raise ValueError("Not initialized. Call initialize() first.")
-        
+
         private_partition = self.client.get_private_partition(self.project_id, self.agent_id)
-        
+
         memory = self.client.create_memory(
             project_id=self.project_id,
             memory=MemoryCreate(
@@ -185,7 +181,7 @@ class AIMMCPServer:
             api_key=self.credential,
             agent_id=self.agent_id
         )
-        
+
         return {
             "memory_id": str(memory.memory_id),
             "title": memory.title,
@@ -196,7 +192,7 @@ class AIMMCPServer:
         """Update an existing memory with optimistic concurrency."""
         if not self.project_id or not self.credential or not self.agent_id:
             raise ValueError("Not initialized. Call initialize() first.")
-        
+
         from aim_sdk import MemoryUpdate
         updated = self.client.update_memory(
             project_id=self.project_id,
@@ -209,19 +205,19 @@ class AIMMCPServer:
             api_key=self.credential,
             agent_id=self.agent_id
         )
-        
+
         return {
             "memory_id": str(updated.memory_id),
             "version": updated.current_version,
         }
 
-    async def publish_memory(self, memory_id: str, change_reason: Optional[str] = None) -> dict:
+    async def publish_memory(self, memory_id: str, change_reason: str | None = None) -> dict:
         """Publish a private memory to the shared partition."""
         if not self.project_id or not self.credential or not self.agent_id:
             raise ValueError("Not initialized. Call initialize() first.")
-        
+
         shared_partition = self.client.get_shared_partition(self.project_id)
-        
+
         published = self.client.publish_memory(
             project_id=self.project_id,
             memory_id=memory_id,
@@ -229,7 +225,7 @@ class AIMMCPServer:
             api_key=self.credential,
             agent_id=self.agent_id
         )
-        
+
         return {
             "memory_id": str(published.memory_id),
             "partition_id": str(published.partition_id),
@@ -239,7 +235,7 @@ class AIMMCPServer:
         """Get version history for a memory."""
         if not self.project_id or not self.credential or not self.agent_id:
             raise ValueError("Not initialized. Call initialize() first.")
-        
+
         history = self.client.get_memory_history(
             project_id=self.project_id,
             memory_id=memory_id,
@@ -247,7 +243,7 @@ class AIMMCPServer:
             api_key=self.credential,
             agent_id=self.agent_id
         )
-        
+
         return [
             {
                 "version_number": h["version_number"],
@@ -260,7 +256,7 @@ class AIMMCPServer:
 
 
 # Global server instance
-_server: Optional[AIMMCPServer] = None
+_server: AIMMCPServer | None = None
 
 
 def create_server(base_url: str = "http://localhost:8000") -> AIMMCPServer:
@@ -369,24 +365,24 @@ async def handle_list_tools(request: ListToolsRequest) -> ListToolsResult:
 async def handle_call_tool(request: CallToolRequest) -> CallToolResult:
     """Handle call_tool request."""
     server = create_server()
-    
+
     try:
         if request.name == "aim_list_projects":
             result = await server.list_projects()
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_get_project_context":
             project_id = request.arguments.get("project_id")
             result = await server.get_project_context(project_id)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_search_memory":
             query = request.arguments["query"]
             limit = request.arguments.get("limit", 10)
             memory_types = request.arguments.get("memory_types")
             result = await server.search_memory(query, limit, memory_types)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_store_memory":
             title = request.arguments["title"]
             content = request.arguments["content"]
@@ -394,7 +390,7 @@ async def handle_call_tool(request: CallToolRequest) -> CallToolResult:
             tags = request.arguments.get("tags")
             result = await server.store_memory(title, content, memory_type, tags)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_update_memory":
             memory_id = request.arguments["memory_id"]
             content = request.arguments["content"]
@@ -402,25 +398,25 @@ async def handle_call_tool(request: CallToolRequest) -> CallToolResult:
             expected_version = request.arguments["expected_version"]
             result = await server.update_memory(memory_id, content, change_reason, expected_version)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_publish_memory":
             memory_id = request.arguments["memory_id"]
             change_reason = request.arguments.get("change_reason")
             result = await server.publish_memory(memory_id, change_reason)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         elif request.name == "aim_get_memory_history":
             memory_id = request.arguments["memory_id"]
             limit = request.arguments.get("limit", 20)
             result = await server.get_memory_history(memory_id, limit)
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, indent=2))])
-        
+
         else:
             return CallToolResult(
                 content=[TextContent(type="text", text=f"Unknown tool: {request.name}")],
                 isError=True,
             )
-    
+
     except Exception as e:
         return CallToolResult(
             content=[TextContent(type="text", text=f"Error: {str(e)}")],
@@ -434,9 +430,9 @@ async def main():
     base_url = os.environ.get("AIM_API_URL", "http://localhost:8000")
     project_name = os.environ.get("AIM_PROJECT_NAME", "mcp-project")
     agent_name = os.environ.get("AIM_AGENT_NAME", "mcp-assistant")
-    
+
     server = create_server(base_url)
-    
+
     # Initialize connection
     try:
         init_result = await server.initialize(project_name, agent_name)
@@ -444,14 +440,14 @@ async def main():
     except Exception as e:
         print(f"Failed to initialize: {e}", file=sys.stderr)
         # Continue anyway - tools will fail with appropriate errors
-    
+
     # Define handlers
     async def list_tools(
         context: ServerRequestContext,
         params: PaginatedRequestParams | None = None,
     ) -> ListToolsResult:
         return ListToolsResult(tools=TOOLS)
-    
+
     async def call_tool(
         context: ServerRequestContext,
         params: dict,
@@ -459,25 +455,25 @@ async def main():
         request = CallToolRequest(name=params["name"], arguments=params.get("arguments", {}))
         result = await handle_call_tool(request)
         return CallToolResult(content=result.content)
-    
+
     # Run MCP server
     async with stdio_server() as (read_stream, write_stream):
         from mcp.server import Server
         from mcp.server.models import InitializationOptions
         from mcp.types import ServerCapabilities
-        
+
         mcp_server = Server(
             "aim",
             on_list_tools=list_tools,
             on_call_tool=call_tool,
         )
-        
+
         init_options = InitializationOptions(
             server_name="aim",
             server_version="0.1.0",
             capabilities=ServerCapabilities(),
         )
-        
+
         await mcp_server.run(read_stream, write_stream, init_options)
 
 

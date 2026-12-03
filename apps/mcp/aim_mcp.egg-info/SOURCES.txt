@@ -1,9 +1,0 @@
-pyproject.toml
-aim_mcp/__init__.py
-aim_mcp/server.py
-aim_mcp.egg-info/PKG-INFO
-aim_mcp.egg-info/SOURCES.txt
-aim_mcp.egg-info/dependency_links.txt
-aim_mcp.egg-info/entry_points.txt
-aim_mcp.egg-info/requires.txt
-aim_mcp.egg-info/top_level.txt

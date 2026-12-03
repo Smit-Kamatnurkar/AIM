@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class ProjectBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_-]+$")
-    description: Optional[str] = Field(None, max_length=5000)
+    description: str | None = Field(None, max_length=5000)
     config: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -20,10 +20,10 @@ class ProjectCreate(ProjectBase):
 
 
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_-]+$")
-    description: Optional[str] = Field(None, max_length=5000)
-    status: Optional[str] = Field(None, pattern=r"^(active|archived|deleted)$")
-    config: Optional[dict[str, Any]] = None
+    name: str | None = Field(None, min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_-]+$")
+    description: str | None = Field(None, max_length=5000)
+    status: str | None = Field(None, pattern=r"^(active|archived|deleted)$")
+    config: dict[str, Any] | None = None
 
 
 class Project(ProjectBase):
@@ -37,8 +37,8 @@ class Project(ProjectBase):
 
 class AgentBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9_-]+$")
-    description: Optional[str] = Field(None, max_length=5000)
-    role: Optional[str] = Field(None, max_length=100)
+    description: str | None = Field(None, max_length=5000)
+    role: str | None = Field(None, max_length=100)
     credential_type: str = Field(default="api_key", pattern=r"^(api_key|jwt|mtls)$")
 
 
@@ -51,23 +51,23 @@ class Agent(AgentBase):
 
     agent_id: UUID
     project_id: UUID
-    credential: Optional[str] = None  # Only present during registration
+    credential: str | None = None  # Only present during registration
     credential_type: str
     status: str
     created_at: datetime
-    last_active_at: Optional[datetime] = None
+    last_active_at: datetime | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class PartitionBase(BaseModel):
-    name: Optional[str] = Field(None, max_length=255)
-    description: Optional[str] = Field(None, max_length=5000)
+    name: str | None = Field(None, max_length=255)
+    description: str | None = Field(None, max_length=5000)
     config: dict[str, Any] = Field(default_factory=dict)
 
 
 class PartitionCreate(PartitionBase):
     partition_type: str = Field(..., pattern=r"^(agent_private|project_shared)$")
-    owner_agent_id: Optional[str] = None
+    owner_agent_id: str | None = None
 
 
 class Partition(PartitionBase):
@@ -75,7 +75,7 @@ class Partition(PartitionBase):
 
     partition_id: UUID
     project_id: UUID
-    owner_agent_id: Optional[UUID] = None
+    owner_agent_id: UUID | None = None
     partition_type: str
     visibility: str
     created_at: datetime
@@ -84,7 +84,7 @@ class Partition(PartitionBase):
 class MemoryBase(BaseModel):
     memory_type: str = Field(..., pattern=r"^(working|episodic|semantic|procedural)$")
     visibility: str = Field(..., pattern=r"^(agent_private|project_shared|user_global)$")
-    title: Optional[str] = Field(None, max_length=500)
+    title: str | None = Field(None, max_length=500)
     tags: list[str] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -95,11 +95,11 @@ class MemoryCreate(MemoryBase):
 
 
 class MemoryUpdate(BaseModel):
-    content: Optional[str] = None
-    title: Optional[str] = Field(None, max_length=500)
-    tags: Optional[list[str]] = None
-    metadata: Optional[dict[str, Any]] = None
-    change_reason: Optional[str] = None
+    content: str | None = None
+    title: str | None = Field(None, max_length=500)
+    tags: list[str] | None = None
+    metadata: dict[str, Any] | None = None
+    change_reason: str | None = None
     expected_version: int
 
 
@@ -111,7 +111,7 @@ class MemoryVersion(BaseModel):
     version_number: int
     content: str
     content_hash: str
-    change_reason: Optional[str]
+    change_reason: str | None
     created_by: UUID
     created_at: datetime
     metadata: dict[str, Any]
@@ -128,18 +128,18 @@ class Memory(MemoryBase):
     current_version: int
     created_at: datetime
     updated_at: datetime
-    version: Optional[MemoryVersion] = None
+    version: MemoryVersion | None = None
 
 
 class SearchRequest(BaseModel):
     project_id: str
     query: str
-    partitions: Optional[list[str]] = None
-    memory_types: Optional[list[str]] = None
-    visibility: Optional[list[str]] = None
-    tags: Optional[list[str]] = None
-    date_from: Optional[str] = None
-    date_to: Optional[str] = None
+    partitions: list[str] | None = None
+    memory_types: list[str] | None = None
+    visibility: list[str] | None = None
+    tags: list[str] | None = None
+    date_from: str | None = None
+    date_to: str | None = None
     limit: int = 20
     offset: int = 0
     rank_by: str = Field(default="relevance", pattern=r"^(relevance|recency|hybrid)$")
@@ -147,7 +147,7 @@ class SearchRequest(BaseModel):
 
 class SearchResult(BaseModel):
     memory_id: UUID
-    title: Optional[str]
+    title: str | None
     snippet: str
     memory_type: str
     partition_id: UUID

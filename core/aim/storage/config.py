@@ -156,8 +156,8 @@ class Settings(BaseSettings):
         path = Path(path).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
         data = self.model_dump()
-        with Path(path).open("wb"):
-            tomli_w.dump(data)
+        with Path(path).open("wb") as f:
+            tomli_w.dump(data, f)
 
     def expand_paths(self) -> Settings:
         """Expand ~ in all path fields."""
@@ -202,8 +202,16 @@ def get_project_db_path(project_id: str) -> Path:
 def ensure_directories() -> None:
     """Ensure all required directories exist."""
     settings = get_settings()
-    Path(settings.database.registry_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-    Path(settings.database.projects_dir).expanduser().mkdir(parents=True, exist_ok=True)
+    Path(settings.database.registry_path).expanduser().parent.mkdir(
+        parents=True, exist_ok=True
+    )
+    Path(settings.database.projects_dir).expanduser().mkdir(
+        parents=True, exist_ok=True
+    )
     Path(settings.app.data_dir).expanduser().mkdir(parents=True, exist_ok=True)
-    Path(settings.security.jwt_private_key_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
-    Path(settings.backup.age_public_key_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    Path(settings.security.jwt_private_key_path).expanduser().parent.mkdir(
+        parents=True, exist_ok=True
+    )
+    Path(settings.backup.age_public_key_path).expanduser().parent.mkdir(
+        parents=True, exist_ok=True
+    )
