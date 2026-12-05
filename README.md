@@ -1,243 +1,251 @@
 # AIM — AI Intelligent Memory
 
-**An Adaptive, Persistent and Context-Aware Memory System for AI Agents**
+### An Adaptive, Persistent and Context-Aware Memory Infrastructure for AI Systems
 
-AIM (AI Intelligent Memory) is an extensible memory infrastructure designed to provide AI agents with persistent, structured, searchable and context-aware memory.
+<p align="center">
+  <strong>Giving AI systems the ability to retain, organize, retrieve and evolve information across interactions.</strong>
+</p>
 
-Unlike conventional conversational context windows, which primarily rely on temporarily available information, AIM introduces a dedicated memory layer that enables information to be stored, organized, retrieved, updated and managed across interactions.
-
-The project aims to bridge the gap between short-lived conversational context and long-term intelligent memory through a hybrid storage architecture, contextual retrieval, memory versioning, access control and systematic memory management.
-
----
-
-## Table of Contents
-
-1. [Introduction](#1-introduction)
-2. [Project Objectives](#2-project-objectives)
-3. [Core Architecture](#3-core-architecture)
-4. [System Components](#4-system-components)
-5. [Memory Lifecycle](#5-memory-lifecycle)
-6. [Storage Architecture](#6-storage-architecture)
-7. [Memory Retrieval and Context Assembly](#7-memory-retrieval-and-context-assembly)
-8. [Security and Access Control](#8-security-and-access-control)
-9. [Technology Stack](#9-technology-stack)
-10. [Prerequisites](#10-prerequisites)
-11. [Installation and Setup](#11-installation-and-setup)
-12. [Initialization](#12-initialization)
-13. [Command-Line Interface](#13-command-line-interface)
-14. [API, SDK and MCP Integration](#14-api-sdk-and-mcp-integration)
-15. [Testing and Validation](#15-testing-and-validation)
-16. [Project Structure](#16-project-structure)
-17. [Development Status](#17-development-status)
-18. [Roadmap](#18-roadmap)
-19. [Design Philosophy](#19-design-philosophy)
+<p align="center">
+  <img src="https://img.shields.io/badge/Status-Pre--Alpha-orange" alt="Pre-alpha">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-blue" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/Storage-SQLite-003B57" alt="SQLite">
+  <img src="https://img.shields.io/badge/API-FastAPI-009688" alt="FastAPI">
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
+</p>
 
 ---
 
-# 1. Introduction
+## 1. Overview
 
-Modern AI systems are capable of processing complex instructions, reasoning over large amounts of information and assisting users across a wide range of tasks. However, maintaining useful information across multiple interactions remains a significant engineering challenge.
+Modern AI systems are increasingly capable of reasoning, generating content and interacting with users. However, their ability to retain useful information across independent interactions remains limited.
 
-Traditional conversational memory approaches often encounter limitations involving:
+Most AI applications rely on temporary conversational context, external retrieval systems or application-specific memory implementations. These approaches often lack a unified mechanism for managing information over extended periods.
 
-- Limited context windows.
-- Loss of information across sessions.
-- Difficulty retrieving relevant historical information.
-- Inconsistent or outdated stored information.
-- Conflicting memories.
-- Lack of structured memory organization.
-- Limited control over memory modification and deletion.
-- Insufficient transparency regarding memory access and changes.
+**AIM (AI Intelligent Memory)** is an attempt to address this limitation.
 
-AIM addresses these challenges by introducing a dedicated memory infrastructure that operates independently of an individual AI model.
+AIM is an independent, modular memory infrastructure designed to provide AI agents and applications with persistent, structured and context-aware memory.
 
-The system is designed to function as a persistent memory layer that can be accessed through multiple interfaces, allowing compatible AI agents and applications to interact with a shared memory infrastructure.
+Rather than treating memory as an extension of an LLM's context window, AIM approaches it as a separate infrastructure layer responsible for:
 
-The long-term objective is to develop a system capable of maintaining useful information over extended periods while supporting contextual retrieval, controlled updates and adaptive memory management.
+- Memory formation and structured storage.
+- Organization across projects, agents and partitions.
+- Contextual information retrieval.
+- Memory modification and version management.
+- Permission-based access and isolation.
+- Memory lifecycle management.
+- Context construction and relevance evaluation.
+- Auditability and controlled information management.
 
-# 2. Project Objectives
+The long-term objective is to build an adaptive memory system capable of maintaining useful information, refining accumulated knowledge and making relevant context available when required.
 
-AIM is designed around the following objectives.
+## 2. Core Idea
 
-### 2.1 Persistent Memory
+AIM is built around a simple principle:
 
-Maintain information beyond individual conversations and temporary context windows.
+> Intelligence should not have to rediscover everything it has already learned or been told.
 
-### 2.2 Structured Organization
+A conventional AI interaction can be represented as:
 
-Organize stored information using projects, agents, partitions, memory records and associated metadata.
+```text
+Input → Context Window → Model → Response
+```
 
-### 2.3 Contextual Retrieval
+AIM introduces an independent persistent memory layer:
 
-Retrieve information based on relevance rather than relying exclusively on chronological storage or exact keyword matching.
+```text
+                         ┌──────────────────┐
+                         │    AI Agent      │
+                         └────────┬─────────┘
+                                  │
+                           Memory Request
+                                  │
+                         ┌────────▼─────────┐
+                         │       AIM        │
+                         │                  │
+                         │ Memory Retrieval │
+                         │ Context Assembly │
+                         │ Memory Management│
+                         └────────┬─────────┘
+                                  │
+                         ┌────────▼─────────┐
+                         │ Persistent Memory│
+                         │                  │
+                         │  Projects        │
+                         │  Agents          │
+                         │  Memories        │
+                         │  Versions        │
+                         └──────────────────┘
+```
 
-### 2.4 Adaptive Memory Management
+The AI model handles reasoning and generation. AIM handles the persistent information layer that can support those operations.
 
-Support memory modification, versioning, archival and lifecycle management.
-
-### 2.5 Controlled Access
-
-Provide permission-based access to memory operations and maintain an auditable history of important changes.
-
-### 2.6 Model Independence
-
-Separate the memory infrastructure from individual AI models, allowing different agents and applications to use the same underlying system.
-
-### 2.7 Extensibility
-
-Provide multiple interfaces through which external applications and AI agents can interact with AIM.
+This separation allows the memory infrastructure to remain independent of individual models and applications.
 
 ---
 
-# 3. Core Architecture
+## 3. Architecture
 
-AIM follows a modular architecture consisting of three primary conceptual layers:
+AIM follows a modular architecture organized around three primary conceptual layers:
 
-1. AIM Core
-2. AIMer
-3. AIM Interfaces
+1. **AIM Core** — Foundational storage, data management and memory infrastructure.
+2. **AIMer** — Memory-management and orchestration layer.
+3. **AIM Interfaces** — External access through APIs, SDKs, CLI and MCP.
 
-These layers separate memory infrastructure, memory-management functionality and external interaction mechanisms.
-
-## 3.1 High-Level Architecture
+### 3.1 High-Level Architecture
 
 ```mermaid
 flowchart TB
-    U["Users and Applications"]
-    A["AI Agents and LLM Applications"]
+    USER["Users / Applications"]
+    AGENT["AI Agents / LLM Applications"]
 
-    subgraph Interfaces["AIM Interfaces"]
-        CLI["Command-Line Interface"]
+    subgraph INTERFACES["AIM Interfaces"]
+        CLI["Command Line Interface"]
         API["REST API"]
         SDK["Python SDK"]
         MCP["MCP Server"]
     end
 
-    subgraph Management["AIMer"]
-        MM["Memory Management"]
+    subgraph MANAGEMENT["AIMer - Memory Management"]
         ORG["Memory Organization"]
         RET["Memory Retrieval"]
-        CTX["Context Assembly"]
+        CTX["Context Construction"]
+        LIFE["Lifecycle Management"]
     end
 
-    subgraph Core["AIM Core"]
-        REG["Project and Agent Registry"]
-        STORE["Storage Engine"]
-        VER["Versioning"]
-        SEC["Security and Permissions"]
-        AUD["Audit System"]
+    subgraph CORE["AIM Core"]
+        REG["Project & Agent Registry"]
+        MEM["Memory Services"]
+        PART["Partition Management"]
+        VER["Version Management"]
+        PERM["Permissions"]
+        AUD["Audit Infrastructure"]
     end
 
-    DB[("SQLite Storage")]
-    IDX["FTS5 Search Index"]
+    subgraph STORAGE["Persistent Storage"]
+        RDB[("Registry Database")]
+        PDB[("Project Databases")]
+        FTS["SQLite FTS5 Index"]
+    end
 
-    U --> CLI
-    A --> API
-    A --> SDK
-    A --> MCP
+    USER --> CLI
+    AGENT --> API
+    AGENT --> SDK
+    AGENT --> MCP
 
-    CLI --> MM
-    API --> MM
-    SDK --> MM
-    MCP --> MM
+    CLI --> ORG
+    API --> ORG
+    SDK --> ORG
+    MCP --> ORG
 
-    MM --> ORG
     ORG --> REG
-    ORG --> STORE
-    RET --> STORE
-    RET --> IDX
+    ORG --> MEM
+    ORG --> PART
+    RET --> MEM
     CTX --> RET
+    LIFE --> VER
 
-    STORE --> DB
-    STORE --> IDX
-    VER --> DB
-    SEC --> REG
-    AUD --> DB
+    REG --> RDB
+    MEM --> PDB
+    PART --> PDB
+    VER --> PDB
+    AUD --> PDB
+    MEM --> FTS
+    RET --> FTS
 ```
 
-## 3.2 Architectural Principles
+The diagram represents the logical architecture. Not every conceptual component is exposed as a fully integrated end-to-end workflow yet.
 
-The architecture follows several important principles:
+### 3.2 AIM Core
 
-- **Separation of concerns:** Storage, memory management and external interfaces remain logically separated.
-- **Modularity:** Individual components can evolve without requiring a complete redesign.
-- **Persistence:** Memory is maintained independently of individual application sessions.
-- **Interoperability:** Different interfaces can access the same underlying memory infrastructure.
-- **Security:** Memory operations are subject to explicit permission checks.
-- **Extensibility:** Additional retrieval mechanisms, storage backends and integrations can be introduced as the system develops.
-
----
-
-# 4. System Components
-
-## 4.1 AIM Core
-
-AIM Core provides the foundational infrastructure responsible for persistent storage, data management, permissions and memory operations.
+AIM Core provides the foundational infrastructure.
 
 Its responsibilities include:
 
-- Project registration.
-- Agent registration.
-- Memory storage.
+- Project registration and management.
+- Agent registration and credential management.
+- Memory creation and modification.
 - Partition management.
+- Persistent database operations.
 - Memory versioning.
-- Access control.
-- Audit logging.
-- Database management.
-- Search infrastructure.
+- Permission management.
+- Audit infrastructure.
+- Search and retrieval support.
 
-AIM Core is designed to remain independent of the AI model consuming its memory.
+### 3.3 AIMer
 
-## 4.2 AIMer
+AIMer represents the higher-level memory-management and orchestration layer.
 
-AIMer represents the memory-management and orchestration layer.
+Its intended responsibilities include:
 
-It is responsible for coordinating memory operations and managing how information is organized and retrieved.
+- Organizing accumulated information.
+- Coordinating memory retrieval.
+- Constructing relevant context.
+- Managing memory lifecycle operations.
+- Identifying conflicting or outdated information.
+- Supporting future memory consolidation and adaptive prioritization.
 
-Its conceptual responsibilities include:
+### 3.4 AIM Interfaces
 
-- Memory organization.
-- Retrieval coordination.
-- Context preparation.
-- Memory lifecycle management.
-- Relevance-based information selection.
-- Conflict and staleness detection.
+AIM exposes multiple integration mechanisms:
 
-## 4.3 AIM Interfaces
-
-AIM Interfaces provide mechanisms through which external applications and agents can communicate with the memory infrastructure.
-
-The current interface implementations include:
-
-| Interface | Purpose |
-|---|---|
-| CLI | Direct terminal-based interaction |
-| REST API | HTTP-based application integration |
-| Python SDK | Programmatic integration with Python applications |
-| MCP Server | Integration with compatible Model Context Protocol clients |
+| Interface | Technology | Purpose |
+|---|---|---|
+| CLI | Typer, Rich | Terminal-based management |
+| REST API | FastAPI | HTTP-based application integration |
+| Python SDK | Python | Programmatic integration |
+| MCP Server | Model Context Protocol | Compatible AI-agent integration |
 
 ---
 
-# 5. Memory Lifecycle
+## 4. Memory Architecture
 
-The memory lifecycle describes how information enters AIM, becomes persistent, is retrieved and eventually modified or removed.
+AIM treats memory as structured information rather than an unorganized collection of conversational transcripts.
+
+### 4.1 Memory Organization
+
+The underlying architecture supports organization through:
+
+- **Projects:** Independent application or workspace contexts.
+- **Agents:** Individual entities interacting with AIM.
+- **Partitions:** Logical memory boundaries.
+- **Memories:** Individual persistent information records.
+- **Versions:** Historical representations of modified memories.
+- **Audit Events:** Records associated with important system operations.
+
+### 4.2 Memory Types
+
+The architecture defines four conceptual memory categories:
+
+| Type | Purpose |
+|---|---|
+| Episodic | Information associated with experiences and events |
+| Semantic | Facts, concepts and general knowledge |
+| Procedural | Instructions, processes and learned procedures |
+| Working | Information relevant to ongoing tasks |
+
+These categories provide a foundation for differentiated retrieval and memory prioritization.
+
+### 4.3 Memory Lifecycle
+
+AIM's intended lifecycle extends beyond simply storing and retrieving information.
 
 ```mermaid
 flowchart TD
     A["Information Input"]
     B["Memory Processing"]
     C["Validation"]
-    D["Memory Classification"]
+    D["Classification"]
     E["Persistent Storage"]
     F["Indexing"]
-    G["Memory Retrieval"]
+    G["Contextual Retrieval"]
     H["Relevance Evaluation"]
     I["Context Assembly"]
-    J["AI Agent Consumption"]
+    J["AI Agent"]
     K["Memory Update"]
     L["Version Creation"]
     M["Audit Record"]
-    N["Archival or Deletion"]
+    N["Archival / Deletion"]
 
     A --> B
     B --> C
@@ -255,153 +263,31 @@ flowchart TD
     E --> N
 ```
 
-The diagram represents the intended overall lifecycle. Individual stages may be implemented or expanded independently as development progresses.
-
-## 5.1 Memory Formation
-
-Information supplied to the system is processed before being stored.
-
-The objective is to establish structured memory records rather than maintaining an unorganized collection of conversation transcripts.
-
-## 5.2 Memory Organization
-
-Memory records can be associated with projects, agents and partitions.
-
-This provides logical separation between different contexts and applications.
-
-## 5.3 Memory Retrieval
-
-AIM provides full-text retrieval using SQLite FTS5 and BM25-based ranking.
-
-The retrieval infrastructure also incorporates additional weighting mechanisms, including memory-type weighting and recency.
-
-## 5.4 Memory Updating
-
-Memory updates are managed through versioning and optimistic concurrency controls.
-
-This helps prevent unintended overwriting of information when multiple operations interact with the same memory record.
-
-## 5.5 Memory Consolidation
-
-Memory consolidation is a long-term development objective involving the organization and refinement of accumulated information.
-
-Its intended purpose is to reduce unnecessary duplication and improve the usefulness of stored information.
-
-## 5.6 Selective Forgetting
-
-AIM is designed to support controlled memory lifecycle operations, including archival and deletion.
-
-Selective forgetting is an important architectural objective: information should be manageable through explicit operations rather than being permanently retained without control.
+The lifecycle is an architectural representation. Some stages are implemented independently, while complete automated memory formation and consolidation remain development objectives.
 
 ---
 
-# 6. Storage Architecture
+## 5. Retrieval and Context Construction
 
-AIM uses a hybrid SQLite-based storage architecture.
+A persistent memory system is useful only when it can identify the information relevant to a particular interaction.
 
-Rather than maintaining every memory record inside a single undifferentiated database, the system separates registry information from project-specific memory storage.
+AIM incorporates a retrieval infrastructure based on SQLite FTS5 and relevance-oriented ranking.
 
-## 6.1 Storage Layout
-
-The current storage layout is organized as follows:
-
-```text
-~/.aim/
-│
-├── registry/
-│   └── registry.db
-│
-├── projects/
-│   └── {project_id}/
-│       └── memory.db
-│
-└── cli/
-    └── config.json
-```
-
-### Registry Database
-
-Location:
-
-```text
-~/.aim/registry/registry.db
-```
-
-The registry maintains information required to identify and manage projects, agents and associated resources.
-
-### Project Database
-
-Location:
-
-```text
-~/.aim/projects/{project_id}/memory.db
-```
-
-Each project maintains its own memory database.
-
-This separation provides logical isolation between project-level memory stores.
-
-### CLI Configuration
-
-Location:
-
-```text
-~/.aim/cli/config.json
-```
-
-The CLI maintains its configuration independently of the underlying project memory databases.
-
-## 6.2 Database Technologies
-
-The storage infrastructure uses:
-
-- SQLite for persistent relational storage.
-- WAL mode for improved concurrent database access.
-- FTS5 for full-text indexing and retrieval.
-- BM25 for relevance-based search ranking.
-- Connection pooling for database connection management.
-- LRU-based management where applicable.
-- Database migrations for schema evolution.
-
-## 6.3 Conceptual Data Organization
-
-The storage model includes entities such as:
-
-- Projects
-- Agents
-- Partitions
-- Memories
-- Memory Versions
-- Policies
-- Audit Records
-- Contexts
-- Sources
-
-These entities provide the foundation for organizing memory information and managing its lifecycle.
-
----
-
-# 7. Memory Retrieval and Context Assembly
-
-Retrieval is one of the most important components of AIM.
-
-A persistent memory system is useful only when it can identify and provide the right information at the appropriate time.
-
-## 7.1 Retrieval Pipeline
+### 5.1 Retrieval Pipeline
 
 ```mermaid
 flowchart TD
     A["Incoming Query"]
     B["Query Processing"]
-    C["FTS5 Search"]
+    C["SQLite FTS5 Search"]
     D["BM25 Ranking"]
-    E["Type-Based Weighting"]
+    E["Memory-Type Weighting"]
     F["Recency Weighting"]
     G["Candidate Evaluation"]
     H["Context Selection"]
     I["Token Budget Management"]
     J["Context Snapshot"]
-    K["Final Context"]
+    K["Context Output"]
 
     A --> B
     B --> C
@@ -415,136 +301,203 @@ flowchart TD
     J --> K
 ```
 
-## 7.2 Retrieval Features
+### 5.2 Retrieval Capabilities
 
-The current retrieval infrastructure includes:
+The implemented retrieval infrastructure includes:
 
-- Full-text search.
-- BM25 relevance ranking.
+- SQLite FTS5 full-text search.
+- BM25-based relevance ranking.
 - Memory-type weighting.
-- Recency-based weighting.
+- Recency-based scoring.
+- Hybrid retrieval ranking.
 - Context token-budget management.
 - Conflict detection.
 - Staleness detection.
 - Context snapshots.
 
-## 7.3 Context Assembly
+### 5.3 Context Construction
 
-Context assembly determines which retrieved memories should be included in a particular interaction.
+Context construction is responsible for selecting and organizing information before it is supplied to an AI application.
 
-The pipeline is designed to:
+The intended process is:
 
-1. Retrieve potentially relevant information.
-2. Evaluate relevance and associated metadata.
-3. Account for conflicting or stale information.
-4. Respect available token budgets.
-5. Construct a context representation.
+1. Retrieve potentially relevant memories.
+2. Evaluate their relevance and metadata.
+3. Identify conflicting or potentially outdated information.
+4. Respect the available token budget.
+5. Construct the resulting context.
 6. Maintain context snapshots for traceability.
 
-This allows AIM to act as an intermediate memory infrastructure between an AI agent and its persistent information store.
+This creates an intermediate information layer between an AI agent and its persistent memory.
 
 ---
 
-# 8. Security and Access Control
+## 6. Storage Architecture
 
-Security is a foundational component of AIM.
+AIM uses a hybrid SQLite-based storage architecture with a database-per-project design.
 
-The system incorporates permission-based operations, version management and audit logging to improve the integrity and traceability of memory operations.
+Instead of placing all information inside a single undifferentiated database, registry information is separated from individual project memory stores.
 
-## 8.1 Permission System
+### 6.1 Storage Layout
 
-The current permission model includes:
+The default storage configuration is:
 
-| Permission | Description |
-|---|---|
-| READ | Access stored memory |
-| WRITE | Create or modify memory |
-| ARCHIVE | Archive memory records |
-| PUBLISH | Perform authorized publishing operations |
-| DELETE | Delete permitted resources |
-| ADMINISTER | Perform administrative operations |
-
-Access should be determined by the applicable policies and authorization context.
-
-## 8.2 Audit System
-
-AIM implements a SHA-256 hash-chain-based audit mechanism.
-
-The purpose of this mechanism is to make unauthorized modification of historical audit records detectable.
-
-Conceptually, each audit record incorporates information associated with the preceding record.
-
-```mermaid
-flowchart TD
-    A["Audit Record 1"]
-    B["Audit Record 2"]
-    C["Audit Record 3"]
-    D["Audit Record 4"]
-
-    A --> B
-    B --> C
-    C --> D
-
-    A1["Hash 1"]
-    B1["Hash 2"]
-    C1["Hash 3"]
-    D1["Hash 4"]
-
-    A -.-> A1
-    B -.-> B1
-    C -.-> C1
-    D -.-> D1
+```text
+~/.aim/
+│
+├── registry/
+│   └── registry.db
+│
+├── projects/
+│   └── <project_id>/
+│       └── memory.db
+│
+├── config/
+│   └── settings.toml
+│
+├── keys/
+│   └── security-related keys
+│
+└── cli/
+    └── config.json
 ```
 
-This provides a verifiable chain of audit records, subject to the security of the underlying storage and verification process.
+### 6.2 Database Responsibilities
 
-## 8.3 Versioning and Concurrency
+| Database | Responsibility |
+|---|---|
+| `registry.db` | Project and agent registry information |
+| `memory.db` | Project-specific memory and associated records |
 
-AIM incorporates:
-
-- Memory versioning.
-- Optimistic locking.
-- Controlled updates.
-- Audit traceability.
-
-These mechanisms help maintain consistency when memory records are modified.
-
----
-
-# 9. Technology Stack
-
-The current implementation uses the following technologies.
+### 6.3 Storage Technologies
 
 | Technology | Purpose |
 |---|---|
-| Python 3.12+ | Primary implementation language |
-| FastAPI | REST API infrastructure |
-| Pydantic | Data validation and schema management |
-| SQLAlchemy | Database abstraction and ORM |
+| SQLite | Persistent relational storage |
+| WAL Mode | Improved concurrent database access |
+| SQLite FTS5 | Full-text indexing |
+| BM25 | Search relevance ranking |
+| SQLAlchemy | Database abstraction |
 | aiosqlite | Asynchronous SQLite operations |
-| SQLite | Persistent storage |
-| SQLite FTS5 | Full-text search |
-| Argon2 | Password hashing |
-| Typer | CLI framework |
-| Rich | Terminal presentation |
-| Python SDK | Application integration |
-| Model Context Protocol | AI-agent integration |
-| pytest | Automated testing |
-| MyPy | Static type checking |
-| Ruff | Linting and code quality |
+| Alembic | Database migration infrastructure |
+
+The project database configuration includes connection-pool settings, foreign-key enforcement and SQLite concurrency controls.
 
 ---
 
-# 10. Prerequisites
+## 7. Security and Data Integrity
 
-Before installing AIM, ensure that the following software is available:
+Security and controlled information management are important architectural considerations.
+
+AIM incorporates several mechanisms intended to protect the integrity and organization of stored information.
+
+### 7.1 Agent Credentials
+
+Agent credentials use Argon2id-based password hashing.
+
+The architecture also defines credential rotation and agent-specific access.
+
+### 7.2 Permission Model
+
+The permission system defines the following capabilities:
+
+| Permission | Description |
+|---|---|
+| READ | Read permitted memories |
+| WRITE | Create or modify memories |
+| ARCHIVE | Archive memories |
+| PUBLISH | Publish memories to permitted partitions |
+| DELETE | Delete permitted resources |
+| ADMINISTER | Perform administrative operations |
+
+### 7.3 Partition-Based Isolation
+
+Memory partitions provide logical separation between different agents and project-level information.
+
+The current architecture includes private and shared project partitions.
+
+### 7.4 Audit Integrity
+
+AIM implements a SHA-256 hash-chain-based audit mechanism.
+
+Conceptually, each audit record is linked to the preceding record:
+
+```mermaid
+flowchart LR
+    A["Event 1"] --> B["Event 2"]
+    B --> C["Event 3"]
+    C --> D["Event 4"]
+
+    A -.-> H1["Hash 1"]
+    B -.-> H2["Hash 2"]
+    C -.-> H3["Hash 3"]
+    D -.-> H4["Hash 4"]
+```
+
+The mechanism supports sequence tracking, chain verification and detection of historical record modifications.
+
+**Important:** Hash-chain integrity does not independently guarantee security against an attacker who can modify the entire underlying database. Additional storage protection and operational controls are necessary.
+
+### 7.5 Current Security Limitations
+
+AIM is still under active development. Authentication middleware, consistent authorization enforcement, rate limiting and comprehensive security validation remain areas requiring further work.
+
+It should not currently be treated as production-hardened infrastructure.
+
+---
+
+## 8. Technology Stack
+
+AIM is primarily implemented in Python.
+
+| Technology | Role |
+|---|---|
+| Python 3.12+ | Primary implementation language |
+| FastAPI | REST API |
+| Pydantic | Data validation |
+| Pydantic Settings | Configuration management |
+| SQLAlchemy | Database abstraction |
+| SQLite | Persistent storage |
+| aiosqlite | Asynchronous database operations |
+| Alembic | Migration tooling |
+| Argon2 | Credential hashing |
+| Cryptography | Cryptographic infrastructure |
+| Typer | CLI framework |
+| Rich | Terminal presentation |
+| HTTPX | HTTP client |
+| Model Context Protocol | Agent integration |
+| pytest | Automated testing |
+| Ruff | Linting and formatting |
+| MyPy | Static type checking |
+
+### Optional Integrations
+
+AIM also defines optional dependencies for:
+
+| Extra | Purpose |
+|---|---|
+| `mcp` | Model Context Protocol integration |
+| `embeddings` | Sentence Transformers and PyTorch |
+| `openai` | OpenAI integration |
+| `ollama` | Ollama integration |
+| `dashboard` | Additional FastAPI and Jinja2 dependencies |
+
+These integrations are optional and are not required for the basic core installation.
+
+---
+
+## 9. Installation and Setup
+
+### 9.1 Prerequisites
+
+Before installing AIM, ensure that you have:
 
 - Python 3.12 or later.
-- pip.
 - Git.
-- A terminal capable of executing Python commands.
+- pip.
+- A terminal environment.
 
-Verify the installed versions:
+Verify your installation:
 
 ```bash
 python3 --version
@@ -552,25 +505,19 @@ pip3 --version
 git --version
 ```
 
----
-
-# 11. Installation and Setup
-
-## 11.1 Clone the Repository
+### 9.2 Clone the Repository
 
 ```bash
-git clone https://github.com/Smit-Kamatnurkar/AIM---AI-Intelligent-Memory.git
+git clone https://github.com/Smit-Kamatnurkar/AIM.git
 ```
 
-Navigate into the project directory:
+Navigate into the repository:
 
 ```bash
-cd AIM---AI-Intelligent-Memory
+cd AIM
 ```
 
-## 11.2 Create a Virtual Environment
-
-Creating an isolated Python environment is recommended.
+### 9.3 Create a Virtual Environment
 
 ```bash
 python3 -m venv .venv
@@ -588,85 +535,122 @@ On Windows:
 .venv\Scripts\activate
 ```
 
-## 11.3 Upgrade pip
+### 9.4 Upgrade pip
 
 ```bash
 python -m pip install --upgrade pip
 ```
 
-## 11.4 Install AIM
+### 9.5 Install AIM
 
-Install the project in editable mode:
+Install the core package:
 
 ```bash
 pip install -e .
 ```
 
-Editable installation allows changes to the local source code to be reflected without reinstalling the package.
+For development and testing:
+
+```bash
+pip install -e ".[dev]"
+```
+
+For API server execution, install the additional server dependencies:
+
+```bash
+pip install -e ".[dashboard]"
+```
+
+For MCP integration:
+
+```bash
+pip install -e ".[mcp]"
+```
+
+To install all declared optional integrations:
+
+```bash
+pip install -e ".[all]"
+```
 
 ---
 
-# 12. Initialization
+## 10. Getting Started
 
-After installation, verify that the command-line interface is accessible.
+### 10.1 Verify the Installation
+
+After installation, verify that the CLI is available:
 
 ```bash
 aim --help
 ```
 
-The command should display the available CLI commands and their descriptions.
+The command should display the available command groups.
 
-For a particular command group, use:
+### 10.2 Start the REST API
 
-```bash
-aim <command> --help
-```
-
-For example:
+Run:
 
 ```bash
-aim project --help
-aim agent --help
-aim memory --help
-aim partition --help
-aim config --help
+aim-api
 ```
 
-The underlying storage infrastructure uses the AIM home directory:
+The default server configuration uses:
 
 ```text
-~/.aim/
+Host: 127.0.0.1
+Port: 8000
 ```
 
-The registry, project databases and CLI configuration are maintained within this directory.
+The API initializes the storage infrastructure when it starts.
 
-Refer to the CLI help output for the exact initialization and configuration commands supported by the installed version.
+### 10.3 Verify the Server
+
+In another terminal:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "healthy",
+  "version": "0.1.0-dev",
+  "database": "connected"
+}
+```
+
+### 10.4 Explore the API
+
+Open the interactive Swagger documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+Alternative documentation:
+
+```text
+http://127.0.0.1:8000/redoc
+```
+
+OpenAPI specification:
+
+```text
+http://127.0.0.1:8000/openapi.json
+```
 
 ---
 
-# 13. Command-Line Interface
+## 11. Working with AIM
 
-AIM provides a terminal-based interface for interacting with the memory infrastructure.
+### 11.1 CLI
 
-The CLI is built using Typer and Rich.
+AIM provides a command-line interface through Typer and Rich.
 
-It is intended to provide direct access to administrative and memory-management operations without requiring a graphical dashboard.
-
-## 13.1 Available Command Groups
-
-The current CLI implementation includes command groups for:
-
-| Command Group | Responsibility |
-|---|---|
-| project | Project management |
-| agent | Agent management |
-| memory | Memory operations |
-| partition | Memory partition management |
-| config | Configuration management |
-
-## 13.2 Discovering Commands
-
-Display the top-level help:
+Display available commands:
 
 ```bash
 aim --help
@@ -682,87 +666,151 @@ aim partition --help
 aim config --help
 ```
 
-This is the recommended way to discover the exact arguments and supported operations for the installed version.
+### 11.2 Project Management
+
+Create a project:
+
+```bash
+aim project create "My AI Project"
+```
+
+List registered projects:
+
+```bash
+aim project list
+```
+
+Display project information:
+
+```bash
+aim project show <project_id>
+```
+
+Select an active project:
+
+```bash
+aim project select <project_id>
+```
+
+### 11.3 REST API
+
+The REST API exposes HTTP endpoints for project, agent, partition and memory operations.
+
+Some of the available project endpoints include:
+
+| Method | Endpoint | Operation |
+|---|---|---|
+| GET | `/health` | Health information |
+| GET | `/api/v1/projects` | List projects |
+| POST | `/api/v1/projects` | Create project |
+| GET | `/api/v1/projects/{id}` | Retrieve project |
+| PATCH | `/api/v1/projects/{id}` | Update project |
+| POST | `/api/v1/projects/{id}/archive` | Archive project |
+| DELETE | `/api/v1/projects/{id}` | Delete project |
+
+Memory endpoints include:
+
+| Method | Endpoint | Operation |
+|---|---|---|
+| POST | `/api/v1/projects/{id}/memories` | Create memory |
+| GET | `/api/v1/projects/{id}/memories` | List memories |
+| GET | `/api/v1/projects/{id}/memories/{memory_id}` | Retrieve memory |
+| PATCH | `/api/v1/projects/{id}/memories/{memory_id}` | Update memory |
+| DELETE | `/api/v1/projects/{id}/memories/{memory_id}` | Archive or delete memory |
+| POST | `/api/v1/projects/{id}/search` | Search memories |
+| GET | `/api/v1/projects/{id}/memories/{memory_id}/history` | Retrieve memory history |
+| POST | `/api/v1/projects/{id}/memories/{memory_id}/restore` | Restore a version |
+| POST | `/api/v1/projects/{id}/memories/{memory_id}/publish` | Publish memory |
+
+The API documentation at `/docs` provides the request schemas and endpoint specifications.
+
+### 11.4 Python SDK
+
+AIM includes a Python SDK intended to simplify application-level interaction with the memory infrastructure.
+
+It provides a programmatic interface for working with AIM without requiring applications to directly manage the underlying database implementation.
+
+### 11.5 MCP Integration
+
+AIM includes a Model Context Protocol server implementation.
+
+Its purpose is to expose memory operations to compatible MCP clients and AI applications.
+
+The registered entrypoint is:
+
+```bash
+aim-mcp
+```
+
+The configured default transport is standard input/output (stdio).
+
+MCP integration requires the optional MCP dependency:
+
+```bash
+pip install -e ".[mcp]"
+```
+
+Client-specific configuration and protocol validation are still areas of development.
 
 ---
 
-# 14. API, SDK and MCP Integration
+## 12. Development and Testing
 
-AIM is designed to support different application integration methods.
+AIM uses pytest for automated testing and MyPy and Ruff for code-quality validation.
 
-## 14.1 REST API
+### 12.1 Install Development Dependencies
 
-The REST API provides an HTTP-based interface for applications that need to communicate with AIM.
+```bash
+pip install -e ".[dev]"
+```
 
-The API is implemented using FastAPI.
-
-It separates external application communication from the underlying memory infrastructure.
-
-## 14.2 Python SDK
-
-The Python SDK provides a programmatic interface for integrating AIM into Python applications and agent workflows.
-
-It is intended to simplify memory operations for developers who do not want to interact directly with lower-level storage mechanisms.
-
-## 14.3 Model Context Protocol
-
-AIM includes an MCP server implementation.
-
-The purpose of this integration is to allow compatible MCP clients to interact with AIM through the Model Context Protocol.
-
-The MCP server is exposed through the `aim-mcp` entrypoint.
-
-Its exact configuration depends on the MCP client being used.
-
----
-
-# 15. Testing and Validation
-
-Testing is an essential part of AIM's development process.
-
-The project uses pytest for automated testing and MyPy for static type checking.
-
-## 15.1 Run the Test Suite
-
-From the repository root:
+### 12.2 Run the Test Suite
 
 ```bash
 pytest
 ```
 
-## 15.2 Run Tests with Detailed Output
+Run with verbose output:
 
 ```bash
 pytest -v
 ```
 
-## 15.3 Run Static Type Checking
+Run a specific test:
+
+```bash
+pytest tests/path/to/test_file.py -v
+```
+
+### 12.3 Test Coverage
+
+The project has a configured coverage workflow:
+
+```bash
+pytest --cov=core --cov=apps --cov-report=term-missing
+```
+
+### 12.4 Static Type Checking
 
 ```bash
 mypy .
 ```
 
-## 15.4 Code Quality
-
-Ruff is used for linting and code quality checks.
+### 12.5 Linting
 
 ```bash
 ruff check .
 ```
 
-## 15.5 Test Coverage
-
-Where pytest-cov is installed:
+### 12.6 Formatting
 
 ```bash
-pytest --cov=core/aim --cov-report=term-missing
+ruff format .
 ```
-
-These commands provide the basic development validation workflow. Refer to the project's dependency configuration for the exact development-tool installation requirements.
 
 ---
 
-# 16. Project Structure
+## 13. Project Structure
 
 The repository follows a modular organization.
 
@@ -771,24 +819,49 @@ AIM/
 │
 ├── apps/
 │   ├── api/
-│   │   └── REST API application
+│   │   ├── main.py
+│   │   ├── agents.py
+│   │   ├── memories.py
+│   │   └── partitions.py
 │   │
 │   ├── cli/
-│   │   └── Command-line interface
+│   │   └── main.py
 │   │
 │   └── mcp/
-│       └── MCP server
+│       └── MCP server implementation
 │
 ├── core/
 │   └── aim/
-│       └── Core memory infrastructure
+│       ├── agents/
+│       ├── audit/
+│       ├── context/
+│       ├── exceptions/
+│       ├── identity/
+│       ├── memories/
+│       ├── partitions/
+│       ├── permissions/
+│       ├── projects/
+│       ├── retrieval/
+│       ├── storage/
+│       ├── utils/
+│       └── versioning/
 │
 ├── sdk/
 │   └── python/
-│       └── Python SDK
+│
+├── config/
+│
+├── docs/
 │
 ├── tests/
-│   └── Automated test suite
+│   ├── unit/
+│   ├── integration/
+│   ├── security/
+│   ├── api/
+│   ├── sdk/
+│   ├── mcp/
+│   ├── cli/
+│   └── e2e/
 │
 ├── .gitignore
 ├── DEVELOPMENT_STATUS.md
@@ -796,157 +869,202 @@ AIM/
 └── README.md
 ```
 
-The directories are organized around individual application interfaces, shared core functionality and software development resources.
+The structure separates shared memory infrastructure from application interfaces and external integration mechanisms.
 
 ---
 
-# 17. Development Status
+## 14. Development Status
 
-AIM is currently under active development.
+AIM is currently in **Pre-Alpha development**.
 
-The foundational infrastructure and several important memory-management mechanisms have been implemented.
+The foundational architecture and several core components have been implemented. However, additional integration, testing and security work is required before the system can be considered production-ready.
 
-## 17.1 Implemented Infrastructure
+### 14.1 Implemented Components
 
-The following capabilities have been implemented:
+| Component | Current Status |
+|---|---|
+| Project registry | Implemented |
+| Agent management | Implemented |
+| Partition management | Implemented |
+| Memory CRUD | Implemented |
+| SQLite storage | Implemented |
+| WAL configuration | Implemented |
+| FTS5 search | Implemented |
+| BM25 retrieval | Implemented |
+| Memory versioning | Implemented |
+| Optimistic concurrency | Implemented |
+| Permission infrastructure | Implemented |
+| SHA-256 audit hash chain | Implemented |
+| Context construction | Implemented |
+| Conflict and staleness detection | Implemented |
+| REST API | Basic implementation |
+| CLI | Basic implementation |
+| Python SDK | Initial implementation |
+| MCP server | Initial implementation |
 
-- Hybrid SQLite storage architecture.
-- Project and agent registry.
-- Memory and partition management.
-- Database connection management.
-- WAL-based database operation.
-- FTS5 full-text indexing.
-- BM25-based retrieval.
-- Type-based and recency-based retrieval weighting.
-- Memory versioning.
-- Optimistic concurrency controls.
-- Permission-based access control.
-- SHA-256 hash-chain audit infrastructure.
-- Context assembly.
-- Token-budget management.
-- Conflict and staleness detection.
-- Context snapshots.
-- REST API.
-- CLI.
-- Python SDK.
-- MCP server.
+### 14.2 Reported Testing Results
 
-## 17.2 Current Validation
-
-The latest reported development results include:
+The latest development-status report records:
 
 | Metric | Result |
 |---|---:|
 | Automated tests passing | 71 |
-| Test coverage | 83% |
-| MyPy | Passing |
+| Reported coverage | 83% |
+| MyPy | Reported passing |
 
-These figures represent the latest reported validation results and should be refreshed as the implementation evolves.
+These are reported development results, not independently reproduced release guarantees. API, SDK, MCP, CLI, security and end-to-end test suites still require broader validation.
 
-## 17.3 Remaining Development Work
+### 14.3 Current Limitations
 
-The following areas require further development and validation:
+The following areas require further work:
 
-- Comprehensive end-to-end integration testing.
-- Complete memory lifecycle validation.
-- Reliability and edge-case testing.
-- Security testing.
-- Performance benchmarking.
-- Documentation expansion.
-- Code quality and lint cleanup.
-- Release packaging and distribution.
-- Public testing and feedback.
+- Authentication middleware and consistent authorization enforcement.
+- Complete access-policy integration.
+- Transaction management.
+- Database migration support for project databases.
+- Backup and recovery.
+- Rate limiting.
+- Comprehensive API validation.
+- MCP protocol testing.
+- SDK integration testing.
+- CLI authentication and diagnostics.
+- Expanded end-to-end testing.
+- Remaining Ruff lint issues.
 
-A graphical dashboard is not currently part of the completed implementation.
+AIM should be considered an experimental infrastructure project at this stage.
 
 ---
 
-# 18. Roadmap
+## 15. Roadmap
 
-The long-term development direction of AIM is divided into multiple stages.
+AIM's development is envisioned across four broad stages.
 
-## Version 1 — Foundational Memory Infrastructure
+### Version 1 — Foundational Memory Infrastructure
 
-**Objective:** Establish a functional, persistent and modular memory system.
-
-Primary areas:
+**Objective:** Establish a functional and persistent memory layer.
 
 - Persistent storage.
-- Memory organization.
-- Retrieval infrastructure.
-- Context assembly.
-- Versioning.
-- Access control.
-- Audit mechanisms.
-- CLI and external interfaces.
-- Testing and validation.
+- Project and agent management.
+- Structured memory organization.
+- Memory CRUD and versioning.
+- Search and retrieval.
+- Context construction.
+- Permission infrastructure.
+- CLI, API, SDK and MCP interfaces.
+- Foundational automated tests.
 
-## Version 2 — Advanced Memory Management
+### Version 2 — Advanced Memory Management
 
-**Objective:** Improve the quality and adaptability of stored information.
+**Objective:** Improve the quality and consistency of stored information.
 
-Potential areas:
-
-- Advanced memory consolidation.
-- Improved conflict resolution.
-- Enhanced retrieval ranking.
+- Memory consolidation.
 - Memory deduplication.
-- Adaptive memory organization.
+- Advanced conflict resolution.
+- Improved retrieval mechanisms.
+- Better temporal relevance.
 - More sophisticated lifecycle management.
+- Enhanced security and recovery.
 
-## Version 3 — Adaptive and Intelligent Memory
+### Version 3 — Adaptive and Intelligent Memory
 
-**Objective:** Develop more advanced mechanisms for managing long-term information.
-
-Potential areas:
+**Objective:** Introduce more sophisticated memory-management mechanisms.
 
 - Adaptive memory prioritization.
-- Improved temporal reasoning.
 - Long-term information refinement.
-- Advanced contextual associations.
+- Temporal reasoning.
+- Contextual associations.
 - Continual memory optimization.
+- Intelligent memory formation and updating.
 
-## Version 4 — Ecosystem and Interoperability
+### Version 4 — Interoperability and Ecosystem
 
 **Objective:** Establish AIM as a reusable memory infrastructure for different AI applications.
 
-Potential areas:
-
 - Expanded agent integrations.
 - Additional SDKs.
-- Distributed deployment capabilities.
+- Distributed deployment.
 - Alternative storage backends.
-- Advanced synchronization.
-- Scalable multi-agent memory management.
+- Cross-agent memory coordination.
+- Synchronization mechanisms.
+- Scalable multi-agent memory infrastructure.
 
-The roadmap represents development direction rather than a commitment that these capabilities are already implemented.
+The roadmap describes intended development direction, not functionality currently available in the repository.
+
+---
+
+## 16. Design Philosophy
+
+AIM is based on several fundamental principles:
+
+**1. Memory should be persistent.**
+
+Useful information should remain available beyond individual conversations and temporary context windows.
+
+**2. Memory should be structured.**
+
+Information should be organized into meaningful records and relationships rather than accumulated indiscriminately.
+
+**3. Retrieval should be contextual.**
+
+The system should prioritize relevance instead of relying exclusively on chronological storage or exact keyword matching.
+
+**4. Memory should evolve.**
+
+Information should be modifiable, versioned, refined and eventually eligible for archival or deletion.
+
+**5. Memory should be controlled.**
+
+Users and applications should retain control over how information is accessed and managed.
+
+**6. Infrastructure should be model-independent.**
+
+The memory layer should not be permanently tied to a particular LLM or AI application.
+
+**7. The architecture should remain extensible.**
+
+Additional storage backends, retrieval mechanisms, integrations and memory-management strategies should be possible without redesigning the entire system.
 
 ---
 
-# 19. Design Philosophy
+## 17. Contributing
 
-AIM is built around a fundamental idea:
+AIM is an actively developing project.
 
-**An intelligent system should not have to rediscover everything it has already learned or been told.**
+Contributions, discussions, suggestions and technical feedback are welcome.
 
-Persistent memory should be treated as an independent infrastructure component rather than merely an extension of a conversational context window.
+Potential areas of contribution include:
 
-The project therefore focuses on several long-term principles:
+- Memory architecture and data modelling.
+- Retrieval algorithms.
+- Storage optimization.
+- Security and access control.
+- AI-agent integrations.
+- Testing and reliability.
+- Documentation.
 
-- Memory should persist independently of individual sessions.
-- Information should be organized rather than accumulated indiscriminately.
-- Retrieval should prioritize relevance and context.
-- Updates should preserve consistency and traceability.
-- Users and applications should retain control over stored information.
-- The memory infrastructure should remain independent of individual AI models.
-- The system should be extensible enough to support different agents and applications.
-
-AIM is an ongoing attempt to build that infrastructure.
+Before proposing significant architectural changes, review the existing project documentation and architecture decisions.
 
 ---
+
+## 18. License
+
+AIM is distributed under the MIT License.
+
+See the repository's license information for details.
+
+---
+
+## 19. Project Information
 
 **Project:** AIM — AI Intelligent Memory  
-**Repository:** https://github.com/Smit-Kamatnurkar/AIM---AI-Intelligent-Memory  
-**Status:** Active Development
+**Repository:** https://github.com/Smit-Kamatnurkar/AIM  
+**Language:** Python  
+**Current Version:** 0.1.0-dev  
+**Development Stage:** Pre-Alpha  
+**License:** MIT
 
+---
 
+<p align="center">
+  <strong>AIM — Building the memory infrastructure for more persistent and context-aware AI systems.</strong>
+</p>
