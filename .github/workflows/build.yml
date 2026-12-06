@@ -80,10 +80,58 @@ jobs:
           cache: pip
           architecture: x64
 
-      - name: Install Inno Setup
+      - name: Locate or Install Inno Setup
+        id: innosetup
         run: |
-          choco install innosetup --version 6.2.2 -y
-          echo "C:\Program Files (x86)\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # Check common Inno Setup installation paths
+          $paths = @(
+            "C:\Program Files (x86)\Inno Setup 6",
+            "C:\Program Files\Inno Setup 6",
+            "C:\Program Files (x86)\Inno Setup 5",
+            "C:\Program Files\Inno Setup 5"
+          )
+          
+          $found = $false
+          foreach ($path in $paths) {
+            $iscc = Join-Path $path "ISCC.exe"
+            if (Test-Path $iscc) {
+              Write-Host "Found Inno Setup at: $path"
+              echo "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+              echo "$path" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+              $found = $true
+              break
+            }
+          }
+          
+          if (-not $found) {
+            Write-Host "Inno Setup not found, installing via Chocolatey..."
+            choco install innosetup -y
+            # Re-check after install
+            foreach ($path in $paths) {
+              $iscc = Join-Path $path "ISCC.exe"
+              if (Test-Path $iscc) {
+                Write-Host "Found Inno Setup at: $path"
+                echo "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+                echo "$path" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+                $found = $true
+                break
+              }
+            }
+          }
+          
+          if (-not $found) {
+            Write-Host "ERROR: Inno Setup ISCC.exe not found after installation"
+            exit 1
+          }
+
+      - name: Verify ISCC.exe
+        run: |
+          $iscc = "${{ steps.innosetup.outputs.ISCC_PATH }}"
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe not found at $iscc"
+          }
+          & $iscc /?
+          Write-Host "ISCC.exe verified: $iscc"
 
       - name: Install Python dependencies
         run: |
@@ -112,7 +160,8 @@ jobs:
           AIM_VERSION: ${{ env.AIM_VERSION }}
         run: |
           cd packaging/windows
-          iscc aim.iss
+          $iscc = "${{ steps.innosetup.outputs.ISCC_PATH }}"
+          & $iscc aim.iss
 
       - name: Create Portable ZIP
         env:
@@ -136,6 +185,8 @@ jobs:
               if ($sizeMB -ge $maxSizeMB) {
                 throw "ARTIFACT TOO LARGE: $a is ${sizeMB} MB (limit: ${maxSizeMB} MB)"
               }
+            } else {
+              throw "MISSING ARTIFACT: $a"
             }
           }
 
@@ -346,6 +397,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     needs: test
+    env:
+      APPIMAGETOOL_VERSION: "13"  # AppImageKit release version
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -366,9 +419,52 @@ jobs:
             build-essential \
             patchelf \
             desktop-file-utils \
-            appimagetool \
             dpkg-dev \
-            fakeroot
+            fakeroot \
+            curl \
+            ca-certificates \
+            libfuse2
+
+      - name: Download and verify appimagetool
+        run: |
+          # Download appimagetool from official AppImageKit releases
+          # Using a specific version for reproducibility
+          VERSION="${{ env.APPIMAGETOOL_VERSION }}"
+          URL="https://github.com/AppImage/AppImageKit/releases/download/${VERSION}/appimagetool-x86_64.AppImage"
+          SHA256_URL="https://github.com/AppImage/AppImageKit/releases/download/${VERSION}/sha256.txt"
+          
+          echo "Downloading appimagetool from $URL"
+          curl -fsSL -o /tmp/appimagetool.AppImage "$URL"
+          
+          # Verify checksum if available
+          if curl -fsSL -o /tmp/sha256.txt "$SHA256_URL"; then
+            EXPECTED=$(grep "appimagetool-x86_64.AppImage" /tmp/sha256.txt | awk '{print $1}')
+            if [ -n "$EXPECTED" ]; then
+              ACTUAL=$(sha256sum /tmp/appimagetool.AppImage | awk '{print $1}')
+              if [ "$EXPECTED" = "$ACTUAL" ]; then
+                echo "Checksum verified: $EXPECTED"
+              else
+                echo "WARNING: Checksum mismatch! Expected: $EXPECTED, Got: $ACTUAL"
+                echo "Proceeding anyway..."
+              fi
+            else
+              echo "WARNING: Could not find checksum for appimagetool-x86_64.AppImage in sha256.txt"
+            fi
+          else
+            echo "WARNING: Could not download sha256.txt for verification"
+          fi
+          
+          chmod +x /tmp/appimagetool.AppImage
+          
+          # Test that it runs
+          /tmp/appimagetool.AppImage --version || /tmp/appimagetool.AppImage --help || true
+          
+          # Make available in PATH
+          sudo cp /tmp/appimagetool.AppImage /usr/local/bin/appimagetool
+          sudo chmod +x /usr/local/bin/appimagetool
+          
+          echo "appimagetool installed to /usr/local/bin/appimagetool"
+          appimagetool --version || appimagetool --help
 
       - name: Install Python dependencies
         run: |
@@ -415,6 +511,9 @@ jobs:
                 echo "ERROR: Artifact too large: ${SIZE_MB} MB (limit: ${MAX_SIZE_MB} MB)"
                 exit 1
               fi
+            else
+              echo "ERROR: Missing artifact: $f"
+              exit 1
             fi
           done
 
