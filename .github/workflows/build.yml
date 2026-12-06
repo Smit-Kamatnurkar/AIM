@@ -1,0 +1,490 @@
+name: Build & Package AIM
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag (e.g., v0.1.0)"
+        required: false
+        type: string
+      skip_tests:
+        description: "Skip test suite"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  # Default version from tag or fallback
+  AIM_VERSION: ${{ github.event.inputs.version || github.ref_name || '0.1.0-dev' }}
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  # ---------- TEST JOB (runs on ubuntu-latest) ----------
+  test:
+    name: Test Suite (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlite3 libsqlite3-dev
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev,mcp]"
+          pip install pyinstaller
+
+      - name: Run test suite
+        if: ${{ !inputs.skip_tests }}
+        run: |
+          pytest -v --tb=short
+
+      - name: Upload test coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: htmlcov/
+          retention-days: 7
+
+  # ---------- WINDOWS BUILD ----------
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          architecture: x64
+
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --version 6.2.2 -y
+          echo "C:\Program Files (x86)\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[mcp]"
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          pyinstaller --noconfirm --clean packaging/pyinstaller/aim.spec
+
+      - name: Verify executables exist
+        run: |
+          $dist = "dist\aim"
+          $files = @("aim.exe", "aim-api.exe", "aim-mcp.exe")
+          foreach ($f in $files) {
+            $path = Join-Path $dist $f
+            if (-not (Test-Path $path)) { throw "Missing: $path" }
+            Write-Host "Found: $path ($([math]::Round((Get-Item $path).Length/1MB, 2)) MB)"
+          }
+
+      - name: Build Windows Installer (Inno Setup)
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          cd packaging/windows
+          iscc aim.iss
+
+      - name: Create Portable ZIP
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          cd dist
+          Compress-Archive -Path aim/* -DestinationPath "AIM-Portable-${env:AIM_VERSION}-x64.zip" -Force
+          Write-Host "Created: AIM-Portable-${env:AIM_VERSION}-x64.zip ($([math]::Round((Get-Item "AIM-Portable-${env:AIM_VERSION}-x64.zip").Length/1MB, 2)) MB)"
+
+      - name: Validate artifact sizes
+        run: |
+          $maxSizeMB = 500
+          $artifacts = @(
+            "dist\windows\AIM-Setup-${env:AIM_VERSION}.exe",
+            "dist\AIM-Portable-${env:AIM_VERSION}-x64.zip"
+          )
+          foreach ($a in $artifacts) {
+            if (Test-Path $a) {
+              $sizeMB = [math]::Round((Get-Item $a).Length/1MB, 2)
+              Write-Host "$a : ${sizeMB} MB"
+              if ($sizeMB -ge $maxSizeMB) {
+                throw "ARTIFACT TOO LARGE: $a is ${sizeMB} MB (limit: ${maxSizeMB} MB)"
+              }
+            }
+          }
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          $files = Get-ChildItem "windows\AIM-Setup-${env:AIM_VERSION}.exe", "AIM-Portable-${env:AIM_VERSION}-x64.zip" -ErrorAction SilentlyContinue
+          foreach ($f in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash
+            Write-Host "$hash  $($f.Name)"
+            Add-Content -Path "SHA256SUMS-windows.txt" -Value "$hash  $($f.Name)"
+          }
+          Get-Content "SHA256SUMS-windows.txt"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aim-windows-${{ env.AIM_VERSION }}
+          path: |
+            dist/windows/AIM-Setup-${{ env.AIM_VERSION }}.exe
+            dist/AIM-Portable-${{ env.AIM_VERSION }}-x64.zip
+            dist/SHA256SUMS-windows.txt
+          retention-days: 30
+
+  # ---------- macOS ARM64 BUILD ----------
+  build-macos-arm64:
+    name: Build macOS ARM64 (Apple Silicon)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          architecture: arm64
+
+      - name: Install system dependencies
+        run: |
+          brew install python@3.12
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[mcp]"
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          pyinstaller --noconfirm --clean packaging/pyinstaller/aim.spec
+
+      - name: Verify app bundle
+        run: |
+          if [ ! -d "dist/AIM.app" ]; then
+            echo "ERROR: AIM.app not found"
+            exit 1
+          fi
+          ls -la dist/AIM.app/Contents/MacOS/
+
+      - name: Build DMG
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          chmod +x packaging/macos/build_dmg.sh
+          packaging/macos/build_dmg.sh
+
+      - name: Rename DMG to standard naming
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          mv "dist/AIM-${AIM_VERSION}-macOS-arm64.dmg" "dist/AIM-${AIM_VERSION}-macOS-ARM64.dmg" 2>/dev/null || true
+          ls -la dist/*.dmg
+
+      - name: Validate artifact size
+        run: |
+          MAX_SIZE_MB=500
+          DMG="dist/AIM-${AIM_VERSION}-macOS-ARM64.dmg"
+          if [ -f "$DMG" ]; then
+            SIZE_MB=$(du -m "$DMG" | cut -f1)
+            echo "$DMG : ${SIZE_MB} MB"
+            if [ "$SIZE_MB" -ge "$MAX_SIZE_MB" ]; then
+              echo "ERROR: Artifact too large: ${SIZE_MB} MB (limit: ${MAX_SIZE_MB} MB)"
+              exit 1
+            fi
+          else
+            echo "ERROR: DMG not found"
+            exit 1
+          fi
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          for f in AIM-${AIM_VERSION}-macOS-ARM64.dmg; do
+            if [ -f "$f" ]; then
+              shasum -a 256 "$f" >> SHA256SUMS-macos-arm64.txt
+            fi
+          done
+          cat SHA256SUMS-macos-arm64.txt
+
+      - name: Upload macOS ARM64 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aim-macos-arm64-${{ env.AIM_VERSION }}
+          path: |
+            dist/AIM-${{ env.AIM_VERSION }}-macOS-ARM64.dmg
+            dist/SHA256SUMS-macos-arm64.txt
+          retention-days: 30
+
+  # ---------- macOS INTEL BUILD (x64) ----------
+  build-macos-intel:
+    name: Build macOS Intel (x64)
+    runs-on: macos-13
+    timeout-minutes: 60
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          architecture: x64
+
+      - name: Install system dependencies
+        run: |
+          brew install python@3.12
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[mcp]"
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          pyinstaller --noconfirm --clean packaging/pyinstaller/aim.spec
+
+      - name: Verify app bundle
+        run: |
+          if [ ! -d "dist/AIM.app" ]; then
+            echo "ERROR: AIM.app not found"
+            exit 1
+          fi
+          ls -la dist/AIM.app/Contents/MacOS/
+
+      - name: Build DMG
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          chmod +x packaging/macos/build_dmg.sh
+          packaging/macos/build_dmg.sh
+
+      - name: Rename DMG to standard naming
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          mv "dist/AIM-${AIM_VERSION}-macOS-x86_64.dmg" "dist/AIM-${AIM_VERSION}-macOS-x64.dmg" 2>/dev/null || true
+          ls -la dist/*.dmg
+
+      - name: Validate artifact size
+        run: |
+          MAX_SIZE_MB=500
+          DMG="dist/AIM-${AIM_VERSION}-macOS-x64.dmg"
+          if [ -f "$DMG" ]; then
+            SIZE_MB=$(du -m "$DMG" | cut -f1)
+            echo "$DMG : ${SIZE_MB} MB"
+            if [ "$SIZE_MB" -ge "$MAX_SIZE_MB" ]; then
+              echo "ERROR: Artifact too large: ${SIZE_MB} MB (limit: ${MAX_SIZE_MB} MB)"
+              exit 1
+            fi
+          else
+            echo "ERROR: DMG not found"
+            exit 1
+          fi
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          for f in AIM-${AIM_VERSION}-macOS-x64.dmg; do
+            if [ -f "$f" ]; then
+              shasum -a 256 "$f" >> SHA256SUMS-macos-intel.txt
+            fi
+          done
+          cat SHA256SUMS-macos-intel.txt
+
+      - name: Upload macOS Intel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aim-macos-intel-${{ env.AIM_VERSION }}
+          path: |
+            dist/AIM-${{ env.AIM_VERSION }}-macOS-x64.dmg
+            dist/SHA256SUMS-macos-intel.txt
+          retention-days: 30
+
+  # ---------- LINUX BUILD ----------
+  build-linux:
+    name: Build Linux (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            sqlite3 libsqlite3-dev \
+            libssl-dev \
+            libffi-dev \
+            build-essential \
+            patchelf \
+            desktop-file-utils \
+            appimagetool \
+            dpkg-dev \
+            fakeroot
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[mcp]"
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+        run: |
+          pyinstaller --noconfirm --clean packaging/pyinstaller/aim.spec
+
+      - name: Verify PyInstaller output
+        run: |
+          if [ ! -d "dist/aim" ]; then
+            echo "ERROR: dist/aim not found"
+            exit 1
+          fi
+          ls -la dist/aim/
+
+      - name: Build Linux packages (AppImage + DEB)
+        env:
+          AIM_VERSION: ${{ env.AIM_VERSION }}
+          DEB_ARCH: amd64
+        run: |
+          chmod +x packaging/linux/build_linux.sh
+          packaging/linux/build_linux.sh
+
+      - name: Verify outputs
+        run: |
+          ls -la dist/*.AppImage dist/*.deb 2>/dev/null || echo "Some packages missing"
+          file dist/*.AppImage 2>/dev/null || true
+          file dist/*.deb 2>/dev/null || true
+
+      - name: Validate artifact sizes
+        run: |
+          MAX_SIZE_MB=500
+          for f in dist/*.AppImage dist/*.deb; do
+            if [ -f "$f" ]; then
+              SIZE_MB=$(du -m "$f" | cut -f1)
+              echo "$f : ${SIZE_MB} MB"
+              if [ "$SIZE_MB" -ge "$MAX_SIZE_MB" ]; then
+                echo "ERROR: Artifact too large: ${SIZE_MB} MB (limit: ${MAX_SIZE_MB} MB)"
+                exit 1
+              fi
+            fi
+          done
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd dist
+          for f in *.AppImage *.deb; do
+            if [ -f "$f" ]; then
+              sha256sum "$f" >> SHA256SUMS-linux.txt
+            fi
+          done
+          cat SHA256SUMS-linux.txt
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aim-linux-${{ env.AIM_VERSION }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/SHA256SUMS-linux.txt
+          retention-days: 30
+
+  # ---------- SIZE REPORT ----------
+  size-report:
+    name: Generate Size Report
+    runs-on: ubuntu-latest
+    needs: [build-windows, build-macos-arm64, build-macos-intel, build-linux]
+    if: always()
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: aim-*
+          merge-multiple: false
+
+      - name: Generate consolidated report
+        run: |
+          echo "# AIM Build Size Report" > SIZE_REPORT.md
+          echo "" >> SIZE_REPORT.md
+          echo "| Platform | Artifact | Size (MB) | Status |" >> SIZE_REPORT.md
+          echo "|----------|----------|-----------|--------|" >> SIZE_REPORT.md
+          
+          find artifacts -name "*.exe" -o -name "*.zip" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" | while read f; do
+            size_mb=$(du -m "$f" | cut -f1)
+            name=$(basename "$f")
+            if [ "$size_mb" -ge 500 ]; then
+              status="❌ FAIL (≥500 MB)"
+            elif [ "$size_mb" -le 300 ]; then
+              status="✅ PASS (≤300 MB)"
+            else
+              status="⚠️ WARN (300-500 MB)"
+            fi
+            platform=$(echo "$f" | sed 's|artifacts/aim-||' | cut -d'-' -f1-2)
+            echo "| $platform | $name | $size_mb | $status |" >> SIZE_REPORT.md
+          done
+          
+          cat SIZE_REPORT.md
+
+      - name: Upload size report
+        uses: actions/upload-artifact@v4
+        with:
+          name: size-report
+          path: SIZE_REPORT.md
+          retention-days: 30
+
+      - name: Fail if any artifact too large
+        run: |
+          if grep -q "FAIL" SIZE_REPORT.md; then
+            echo "::error::One or more artifacts exceed 500 MB limit"
+            exit 1
+          fi

@@ -1,0 +1,140 @@
+name: Create GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag (e.g., v0.1.0)"
+        required: true
+        type: string
+      draft:
+        description: "Create as draft release"
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+      release_notes:
+        description: "Release notes (markdown)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create Release with Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: aim-windows-${{ github.event.inputs.version }}
+          path: release-assets/windows
+          pattern: aim-*
+
+      - name: Download macOS ARM64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: aim-macos-arm64-${{ github.event.inputs.version }}
+          path: release-assets/macos-arm64
+          pattern: aim-*
+
+      - name: Download macOS Intel artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: aim-macos-intel-${{ github.event.inputs.version }}
+          path: release-assets/macos-intel
+          pattern: aim-*
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: aim-linux-${{ github.event.inputs.version }}
+          path: release-assets/linux
+          pattern: aim-*
+
+      - name: Verify all required artifacts exist
+        run: |
+          REQUIRED=(
+            "release-assets/windows/AIM-Setup-${{ github.event.inputs.version }}.exe"
+            "release-assets/windows/AIM-Portable-${{ github.event.inputs.version }}-x64.zip"
+            "release-assets/macos-arm64/AIM-${{ github.event.inputs.version }}-macOS-ARM64.dmg"
+            "release-assets/macos-intel/AIM-${{ github.event.inputs.version }}-macOS-x64.dmg"
+            "release-assets/linux/AIM-${{ github.event.inputs.version }}-linux.AppImage"
+            "release-assets/linux/aim-memory_${{ github.event.inputs.version }}_amd64.deb"
+          )
+          
+          MISSING=()
+          for f in "${REQUIRED[@]}"; do
+            if [ ! -f "$f" ]; then
+              MISSING+=("$f")
+            else
+              echo "✅ Found: $f"
+            fi
+          done
+          
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "::error::Missing required artifacts:"
+            for m in "${MISSING[@]}"; do
+              echo "  - $m"
+            done
+            exit 1
+          fi
+
+      - name: Collect all artifacts to single directory
+        run: |
+          mkdir -p release-assets/all
+          cp release-assets/windows/* release-assets/all/ 2>/dev/null || true
+          cp release-assets/macos-arm64/* release-assets/all/ 2>/dev/null || true
+          cp release-assets/macos-intel/* release-assets/all/ 2>/dev/null || true
+          cp release-assets/linux/* release-assets/all/ 2>/dev/null || true
+          
+          echo "=== All artifacts for release ==="
+          ls -la release-assets/all/
+
+      - name: Generate consolidated SHA256SUMS.txt
+        run: |
+          cd release-assets/all
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: github.event.inputs.draft == 'true'
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          name: AIM ${{ github.event.inputs.version }}
+          draft: true
+          prerelease: ${{ github.event.inputs.prerelease }}
+          body: ${{ github.event.inputs.release_notes }}
+          files: |
+            release-assets/all/*
+          generate_release_notes: false
+
+      - name: Publish GitHub Release (non-draft)
+        uses: softprops/action-gh-release@v2
+        if: github.event.inputs.draft == 'false'
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          name: AIM ${{ github.event.inputs.version }}
+          draft: false
+          prerelease: ${{ github.event.inputs.prerelease }}
+          body: ${{ github.event.inputs.release_notes }}
+          files: |
+            release-assets/all/*
+          generate_release_notes: false
+
+      - name: Output release URL
+        run: |
+          echo "Release created at: https://github.com/${{ github.repository }}/releases/tag/${{ github.event.inputs.version }}"

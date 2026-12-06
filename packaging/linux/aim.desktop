@@ -7,6 +7,19 @@ Comment=Persistent, secure, and interoperable memory infrastructure for AI agent
 Exec=aim-api
 Icon=aim
 Terminal=true
-Categories=Development;Utility;
-Keywords=AI;Memory;Agents;MCP;Knowledge;
-StartupNotify=false
+Categories=Development;Utility;System;
+Keywords=AI;Memory;Agents;MCP;Knowledge;LLM;
+StartupNotify=true
+StartupWMClass=AIM
+MimeType=
+Actions=CLI;MCP;
+
+[Desktop Action CLI]
+Name=Open CLI
+Exec=aim --help
+Terminal=true
+
+[Desktop Action MCP]
+Name=Run MCP Server
+Exec=aim-mcp
+Terminal=true

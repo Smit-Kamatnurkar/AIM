@@ -1,4 +1,6 @@
 ; Inno Setup installer configuration for AIM — AI Intelligent Memory
+; Build with: iscc aim.iss
+; Version can be overridden: iscc /DMyAppVersion=0.1.0 aim.iss
 
 #define MyAppName "AIM"
 #define MyAppFullName "AIM — AI Intelligent Memory"
@@ -7,6 +9,7 @@
 #define MyAppURL "https://github.com/Smit-Kamatnurkar/AIM---AI-Intelligent-Memory"
 #define MyAppExeName "aim.exe"
 #define MyAppApiExeName "aim-api.exe"
+#define MyAppMcpExeName "aim-mcp.exe"
 #define MyAppIconPath "..\assets\icons\windows\aim.ico"
 
 [Setup]
@@ -31,26 +34,41 @@ WizardStyle=modern
 ChangesEnvironment=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+DisableProgramGroupPage=yes
+UninstallFilesDir={app}\uninstall
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "addtopath"; Description: "Add AIM CLI binaries to user PATH"; GroupDescription: "System Integration:"
+Name: "addtopath"; Description: "Add AIM to user PATH (recommended)"; GroupDescription: "System Integration:"; Flags: checkedonce
 
 [Files]
+; Main application files
 Source: "..\..\dist\aim\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Icon for uninstaller
 Source: "{#MyAppIconPath}"; DestDir: "{app}\assets\icons\windows"; Flags: ignoreversion
 
 [Icons]
+Name: "{group}\AIM CLI"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--help"; IconFilename: "{app}\assets\icons\windows\aim.ico"
 Name: "{group}\AIM API Server"; Filename: "{app}\{#MyAppApiExeName}"; IconFilename: "{app}\assets\icons\windows\aim.ico"
-Name: "{group}\AIM CLI"; Filename: "{cmd}"; Parameters: "/K ""{app}\{#MyAppExeName}"" --help"; IconFilename: "{app}\assets\icons\windows\aim.ico"
+Name: "{group}\AIM MCP Server"; Filename: "{app}\{#MyAppMcpExeName}"; IconFilename: "{app}\assets\icons\windows\aim.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; IconFilename: "{app}\assets\icons\windows\aim.ico"
+Name: "{autodesktop}\AIM CLI"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--help"; IconFilename: "{app}\assets\icons\windows\aim.ico"; Tasks: desktopicon
 Name: "{autodesktop}\AIM API Server"; Filename: "{app}\{#MyAppApiExeName}"; IconFilename: "{app}\assets\icons\windows\aim.ico"; Tasks: desktopicon
 
 [Registry]
+; Add to user PATH if requested
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addtopath; Check: NeedsAddPath('{app}')
+
+[Run]
+; Optional: Launch CLI help after install
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--help"; Description: "{cm:LaunchProgram,{#StringChange(MyAppFullName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+; Preserve user data on uninstall
+Filename: "{cmd}"; Parameters: "/c echo AIM uninstalled. Your data in %USERPROFILE%\.aim\ is preserved."; Flags: runhidden
 
 [Code]
 function NeedsAddPath(Param: string): boolean;
@@ -63,4 +81,10 @@ begin
     exit;
   end;
   Result := Pos(';' + Param + ';', ';' + OrigPath + ';') = 0;
-end;
+end.
+
+function InitializeSetup(): Boolean;
+begin
+  // Check for existing installation
+  Result := True;
+end.
