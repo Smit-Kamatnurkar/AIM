@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AIM
+GenericName=AI Intelligent Memory
+Comment=Persistent, secure, and interoperable memory infrastructure for AI agents
+Exec=aim-api
+Icon=aim
+Terminal=true
+Categories=Development;Utility;
+Keywords=AI;Memory;Agents;MCP;Knowledge;
+StartupNotify=false

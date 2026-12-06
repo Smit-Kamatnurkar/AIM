@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <!-- Restrained obsidian-indigo background vessel -->
+    <linearGradient id="bg-grad" x1="140" y1="76" x2="884" y2="948" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13203C"/>
+      <stop offset="55%" stop-color="#0C1529"/>
+      <stop offset="100%" stop-color="#070D1A"/>
+    </linearGradient>
+
+    <!-- Subtle slate-glass rim for separation on both dark and light surfaces -->
+    <linearGradient id="rim-grad" x1="140" y1="76" x2="884" y2="948" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#334155" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.28"/>
+    </linearGradient>
+
+    <!-- Back Persistence Stratum -->
+    <linearGradient id="stratum-back" x1="512" y1="220" x2="512" y2="864" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A2E52"/>
+      <stop offset="100%" stop-color="#0F1C34"/>
+    </linearGradient>
+
+    <!-- Front Organized Knowledge Stratum -->
+    <linearGradient id="stratum-front" x1="512" y1="162" x2="512" y2="806" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#223C69"/>
+      <stop offset="100%" stop-color="#132341"/>
+    </linearGradient>
+
+    <!-- Consolidated Core & Neural Conduits -->
+    <linearGradient id="core-grad" x1="430" y1="410" x2="594" y2="574" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2DD4BF"/>
+    </linearGradient>
+
+    <linearGradient id="conduit-top" x1="512" y1="284" x2="512" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+
+    <linearGradient id="conduit-left" x1="332" y1="596" x2="512" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2DD4BF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App Icon Squircle Vessel (872x872 centered in 1024x1024 transparent canvas) -->
+  <rect x="76" y="76" width="872" height="872" rx="204" ry="204" fill="url(#bg-grad)"/>
+  <rect x="79" y="79" width="866" height="866" rx="201" ry="201" stroke="url(#rim-grad)" stroke-width="6"/>
+
+  <!-- Stratum 1: Persistent Foundation Layer (flush-width stepped below front stratum) -->
+  <path d="M 477.4 240.0 Q 512.0 220.0 546.6 240.0 L 756.2 361.0 Q 790.9 381.0 790.9 421.0 L 790.9 663.0 Q 790.9 703.0 756.2 723.0 L 546.6 844.0 Q 512.0 864.0 477.4 844.0 L 267.8 723.0 Q 233.1 703.0 233.1 663.0 L 233.1 421.0 Q 233.1 381.0 267.8 361.0 Z"
+        fill="url(#stratum-back)" stroke="#38BDF8" stroke-opacity="0.24" stroke-width="5"/>
+
+  <!-- Stratum 2: Active Memory Plane -->
+  <path d="M 477.4 182.0 Q 512.0 162.0 546.6 182.0 L 756.2 303.0 Q 790.9 323.0 790.9 363.0 L 790.9 605.0 Q 790.9 645.0 756.2 665.0 L 546.6 786.0 Q 512.0 806.0 477.4 786.0 L 267.8 665.0 Q 233.1 645.0 233.1 605.0 L 233.1 363.0 Q 233.1 323.0 267.8 303.0 Z"
+        fill="url(#stratum-front)" stroke="#7DD3FC" stroke-opacity="0.34" stroke-width="6"/>
+
+  <!-- Synaptic Conduits -->
+  <!-- Top -> Core (Memory Formation) -->
+  <line x1="512" y1="284" x2="512" y2="492" stroke="url(#conduit-top)" stroke-width="40" stroke-linecap="round"/>
+  <!-- Bottom-Left -> Core (Semantic Retrieval) -->
+  <line x1="332" y1="596" x2="512" y2="492" stroke="url(#conduit-left)" stroke-width="40" stroke-linecap="round"/>
+  <!-- Bottom-Right -> Core (Selective Forgetting / Decay Pathway) -->
+  <line x1="692" y1="596" x2="512" y2="492" stroke="#2DD4BF" stroke-opacity="0.45" stroke-width="32" stroke-linecap="round"/>
+
+  <!-- Top Memory Node (Ice Pearl - Working Input) -->
+  <circle cx="512" cy="284" r="58" fill="#F8FAFC"/>
+
+  <!-- Bottom-Left Memory Node (Sky Cyan - Semantic Knowledge) -->
+  <circle cx="332" cy="596" r="58" fill="#38BDF8"/>
+
+  <!-- Bottom-Right Memory Node (Hollow Ring - Selective Forgetting & Adaptive Update) -->
+  <circle cx="692" cy="596" r="52" fill="#132341" stroke="#2DD4BF" stroke-width="28"/>
+
+  <!-- Central Consolidated Memory Core -->
+  <circle cx="512" cy="492" r="104" fill="#0F1B33"/>
+  <circle cx="512" cy="492" r="82" fill="url(#core-grad)"/>
+  <!-- Crystallized Knowledge Nucleus -->
+  <path d="M512 444 L560 492 L512 540 L464 492 Z" fill="#F8FAFC"/>
+</svg>
