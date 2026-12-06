@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
-import tomli
+# Use built-in tomllib on Python 3.11+, fall back to tomli for older versions
+if sys.version_info >= (3, 11):
+    import tomllib as tomli
+else:
+    import tomli  # type: ignore[import-not-found]
 import tomli_w
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
